@@ -144,6 +144,7 @@ public class DashView extends View {
     private float logoShown = -1f;
     private final RectF tmp = new RectF();
     private final Calendar cal = Calendar.getInstance();
+    private final Calendar calUtc = Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
 
     private final Typeface tfLight = Typeface.create("sans-serif-light", Typeface.NORMAL);
     private final Typeface tfMed = Typeface.create("sans-serif-medium", Typeface.NORMAL);
@@ -933,9 +934,13 @@ public class DashView extends View {
         int cClock = col(N_CLOCK, D_CLOCK), cViolet = col(N_VIOLET, D_VIOLET), cLunar = col(N_LUNAR, D_LUNAR);
 
         text(c, "时间", 884, 150, 22, cAccent, tfMed, Paint.Align.LEFT);
-        text(c, "UTC时间", 1224, 150, 14, cDim, tfMed, Paint.Align.RIGHT);
 
         cal.setTimeInMillis(now);
+        // 右上角显示 UTC 时间值（“UTC”+ HH:mm:ss，与本地时间同秒刷新）
+        calUtc.setTimeInMillis(now + cal.get(Calendar.ZONE_OFFSET) + cal.get(Calendar.DST_OFFSET));
+        String utcStr = String.format(Locale.US, "%02d:%02d:%02d",
+                calUtc.get(Calendar.HOUR_OF_DAY), calUtc.get(Calendar.MINUTE), calUtc.get(Calendar.SECOND));
+        textRightSegs(c, 1224, 150, 15f, tfMono, new Seg("UTC ", cDim), new Seg(utcStr, cClock));
         // 时 / 分 / 秒三色（夜间冰蓝 / 紫 / 暖金；日间深蓝 / 紫 / 棕金），冒号次级灰
         // 常规字重（400）让笔画较粗体瘦约 30%
         textSegs(c, 884, 222, 58f, 340f, tfMonoR,
