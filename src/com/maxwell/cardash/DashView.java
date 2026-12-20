@@ -936,8 +936,9 @@ public class DashView extends View {
         text(c, "时间", 884, 150, 22, cAccent, tfMed, Paint.Align.LEFT);
 
         cal.setTimeInMillis(now);
-        // 右上角显示 UTC 时间值（“UTC”+ HH:mm:ss，与本地时间同秒刷新）
-        calUtc.setTimeInMillis(now + cal.get(Calendar.ZONE_OFFSET) + cal.get(Calendar.DST_OFFSET));
+        // 右上角显示 UTC 时间值（“UTC”+ 24 小时制 HH:mm:ss，00–23 无 AM/PM，与本地时间同秒刷新）
+        // calUtc 时区已是 UTC，直接 setTimeInMillis(now)；HOUR_OF_DAY 恒为 24 小时制，不受系统 12/24 小时设置影响
+        calUtc.setTimeInMillis(now);
         String utcStr = String.format(Locale.US, "%02d:%02d:%02d",
                 calUtc.get(Calendar.HOUR_OF_DAY), calUtc.get(Calendar.MINUTE), calUtc.get(Calendar.SECOND));
         textRightSegs(c, 1224, 150, 15f, tfMono, new Seg("UTC ", cDim), new Seg(utcStr, cClock));

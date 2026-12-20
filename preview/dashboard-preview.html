@@ -619,9 +619,8 @@ const WEEK = ['星期日','星期一','星期二','星期三','星期四','星�
 function drawClockCard(){
   card([856,104,1252,300], P.card, P.stroke);
   text('时间', 884, 150, 22, P.accent, 500, 'left');
-  // 右上角 UTC 时间值（与本地时间同秒刷新）
-  const utcD = new Date(now.getTime() + now.getTimezoneOffset() * 60000);
-  const utcStr = `${pad2(utcD.getHours())}:${pad2(utcD.getMinutes())}:${pad2(utcD.getSeconds())}`;
+  // 右上角 UTC 时间值（UTC 24 小时制 getUTCHours 00–23，无 AM/PM，与本地时间同秒刷新）
+  const utcStr = `${pad2(now.getUTCHours())}:${pad2(now.getUTCMinutes())}:${pad2(now.getUTCSeconds())}`;
   textRightSegs([{t:'UTC ', c:P.dim}, {t:utcStr, c:P.clock}], 1224, 150, 15, 700, true);
 
   // 时 / 分 / 秒三色区分（冰蓝 / 紫 / 暖金；日间对应深蓝 / 紫 / 棕金），冒号用次级灰
