@@ -6,8 +6,8 @@ TS10 车机（Android 10，无 root）用全屏行车仪表：经纬度 / 海拔
 - 布局：三列等宽各占 1/3 —— 左「方位角 + 位置」合并卡、中「车速」、右「时间」（上）+「区县天气实况」（下）
 - 顶栏：左上角为雪佛兰领结标（由 `408r.jpg` 抠除白底、裁掉四周白边后的透明 PNG：`res/drawable-nodpi/logo_chevy.png`，显示 140px 宽），**日/夜亮度差异处理**：日间全亮 1.0，夜间经 ColorMatrix 压暗至 0.60 防眩光，随昼夜配色 1.5 秒平滑过渡；右侧 4 个状态胶囊
 - 应用名与图标：应用名「雪佛兰仪表」（`strings.xml`），启动图标换成同一领结标 —— Android 8+ 自适应图标（`mipmap-anydpi-v26/ic_launcher.xml`：深色渐变底 + `ic_launcher_foreground.png`）+ 传统各密度 PNG（mdpi–xxxhdpi），见 `preview/app-icon.png`
-- 版本：`1.0.9`（versionCode 10，**每次重新发布 versionName +0.0.1、versionCode +1**）
-- 构建：`./build.sh`（aapt2 → javac → d8 → zipalign → apksigner，无 Gradle）→ `CarDash-<versionName>.apk`（当前 `CarDash-1.0.9.apk`，约 230 KB；输出文件名自动取 `AndroidManifest.xml` 的 `versionName`）
+- 版本：`1.0.11`（versionCode 12，**每次重新发布 versionName +0.0.1、versionCode +1**）
+- 构建：`./build.sh`（aapt2 → javac → d8 → zipalign → apksigner，无 Gradle）→ `CarDash-<versionName>.apk`（当前 `CarDash-1.0.11.apk`，约 230 KB；输出文件名自动取 `AndroidManifest.xml` 的 `versionName`）
 - 签名：与既有自建 APK 同一调试证书（SHA-1 `36275beb…c8090d97`）
 - 界面预览：`preview/dashboard-preview.html`（点击切换日/夜；默认含罗盘 3D 前倾 30°、速度读数前倾 30°），截图 `preview/preview-{night,day,offline,satweak,press,wxclear,wxrain,break-night,break-day,break-4h}.png`、`tilt30-{night,day}.png`；对比图 `tilt-30-compare.png`、`compass-night-palettes.png`、`speed-tilt-compare.png`、`speed-over100-compare.png`
 - GPS 卡片方案对比页：`preview/gps-card-compare.html`（左 A 卫星仪表舱 / 右 B 分栏网格；当前 APK 采用方案 B），支持 `?mode=day`、`?sat=4/9&cn0=26`、`?offline=1`
@@ -23,12 +23,12 @@ TS10 车机（Android 10，无 root）用全屏行车仪表：经纬度 / 海拔
 | 1. 开机自动启动 | `BootReceiver`（BOOT_COMPLETED / QUICKBOOT_POWERON / MY_PACKAGE_REPLACED）拉起常驻前台服务 `DashService`；服务启动约 8 秒后由 `launchDashboard("boot")` 打开全屏仪表盘（`Config.AUTO_SHOW_ON_BOOT`） | `BootReceiver.java`、`DashService.onCreate/doTick` |
 | 2. 主界面停留 10 分钟启动 + 全屏 | `HomeWatchService`（无障碍，只读前台窗口包名）或 `UsageStatsManager` 降级，识别系统主界面包名；屏幕点亮且连续停留在主界面 ≥ 10 分钟 → `startActivity(MainActivity)`。Activity 为 `NoActionBar.Fullscreen` + `IMMERSIVE_STICKY` + `KEEP_SCREEN_ON` + `showWhenLocked/turnScreenOn` | `HomeWatchService.java`、`DashService.doTick`、`MainActivity.java` |
 | 3. 昼夜模式自动切换 | 按经纬度用 NOAA 简化公式算本地当天日出/日落（无当前定位用上次已知位置，仍无则退回 06:00–18:00）；**2 分钟滞回**防边界抖动；窗口亮度日 0.75 / 夜 0.35 / 屏保 0.06 三档；配色 1.5 秒平滑过渡；**点顶部模式胶囊**可循环 自动 → 手动日间 → 手动夜间（持久化）；每分钟内容平移 1px 防烧屏 | `SunCalc.java`、`DashService.doTick`、`DashView.onDraw`、`MainActivity.onBrightness` |
-| 5. 经纬度、海拔、车速、方位角（北 0° 东 90°） | GPS 1 Hz 采集经纬度/海拔/航向/速度；**冷启动无定位时灰显上次位置并标注「上次位置 · 等待定位」**；车速取车辆总线；方位角 = 行驶中 GPS 真北航向（速度 > 2.5 m/s）/ 静止用电子罗盘（1.5° 死区防抖 + 磁偏角修正）；**罗盘 3D 前倾（直径 246，盘心 226,263；较原 337 上移 30%）**：盘面几何（盘底、外环、刻度、顶部基准标）绕盘心水平轴做 30° 透视前倾（`Matrix` 单应投影，透视距离 760，上沿后仰/下沿靠近），向下偏移 6px 的侧壁圆柱形成盘沿厚度，下方叠径向柔影（夜黑/日蓝灰）；**已取消罗盘上方「当前方位」大字；罗盘字体整体扩大 50%：外圈方位字 北/东/南/西 33px（半径 146）、盘内度数 0/90/180/270 22.5px（半径 80，已去掉 ° 单位）、中央角度三位整数 57px（如 123，已去掉 °；无方向 --），不倾斜**，仅按同一投影公式定位后水平正放；主题配色「香槟琥珀金」夜间 `#F3C06A→#C98A35`、盘底 `#0B1017`、读数暖象牙 `#FFF0D2`、北/0 珊瑚红 `#FF7A6B`、侧壁 `#8A5A22→#3D260D`；日间深蓝 `#0B4E96→#083C75`、盘底 `#E9F1FA`、读数 `#0E1B2A`、北/0 红 `#D1453B`、侧壁 `#0E4D90→#072E58`；外环 3px 渐变主环 + 深色细内环，主/中/次刻度分色；GPS 分栏网格（方案 B：无底板细线分格，分隔线上移至 y=428）**字体整体扩大 50%**：标题「GPS 定位」24px + 状态 22.5px 圆点，左格卫星数青色 45px + 5 根信号柱 + 星座计数 19.5px，右格海拔绿色 45px + 信号 dB 19.5px，底部北纬/东经柔蓝 31.5px 分两行通栏，标签次级灰 19.5px | `LocationTracker.java`、`HeadingTracker.java`、`DashService.doTick`、`DashView.drawCompassPosCard` |
+| 5. 经纬度、海拔、车速、方位角（北 0° 东 90°） | GPS 1 Hz 采集经纬度/海拔/航向/速度；**冷启动无定位时灰显上次位置并标注「上次位置 · 等待定位」**；车速取车辆总线；方位角 = 行驶中 GPS 真北航向（速度 > 2.5 m/s）/ 静止用电子罗盘（1.5° 死区防抖 + 磁偏角修正）；**罗盘 3D 前倾（盘心 226,313，半径 147.6，较原放大 20%）**：盘面几何（盘底、外环、刻度、顶部基准标）绕盘心水平轴做 30° 透视前倾（`Matrix` 单应投影，透视距离 760），向下偏移 7.2px 的侧壁圆柱形成盘沿厚度，下方叠径向柔影（夜黑/日蓝灰）；**已取消罗盘上方「当前方位」大字与粗体**；外圈方位字北/东/南/西 37px（半径 172.5）、盘内度数 0/90/180/270 27px（半径 96，无 °）、中央角度 68.4px 三位整数（无 °；无方向 --），不倾斜仅按投影定位后水平正放；配色「香槟琥珀金」夜间 `#F3C06A→#C98A35`、盘底 `#0B1017`、读数 `#FFF0D2`、指北红 `#FF7A6B`、侧壁 `#8A5A22→#3D260D`；日间深蓝 `#0B4E96→#083C75`、盘底 `#E9F1FA`、读数 `#0E1B2A`、红 `#D1453B`、侧壁 `#0E4D90→#072E58`；外环 3.6 + 内环 1.44，主/中/次刻度分色。**罗盘右上角「GPS 航向」改为卫星信息**「卫星 12/18 · 北斗 6 · GPS 4」（16px 右对齐，超宽缩字号）；**下方 GPS 分栏（顶线 y=500、高 192）**：左上 5 根信号柱 + 「信号 xx dB」21.6px，右上定位状态 21.6px 圆点，横线 y=648；海拔标签 21.6 + 数值 40.8 同行占整行（卫星数移至罗盘右上）；底部北纬/东经单行 31.5px（无标签内空格） | `LocationTracker.java`、`HeadingTracker.java`、`DashService.doTick`、`DashView.drawCompassPosCard` |
 | 6. 行驶时间、行驶距离 | 0.5 s tick 积分：车速 > 2 km/h 累加行驶时间；> 0.5 km/h 累加里程；同时统计**均速、最高车速、今日行程**。本次行程同一开机周期持久化、重启清零；今日行程按本地日期跨重启保留、跨天清零。**在里程信息区域（车速卡分隔线以下）长按 1.2 秒**显示进度环，松手后底部提示「行程已清零」2 秒（本次+今日一起清），其他区域长按不触发 | `DashService.doTick/applyMode/saveTrip`、`DashView.drawPressRing/drawBanner` |
 | 7. 当前时间，精确到秒 | 本地时间大号 `HH:mm:ss`：**时 / 分 / 秒三色**（夜间冰蓝 `#8FD8FF` / 紫 `#B9A6FF` / 暖金 `#FFC46B`；日间深蓝 `#0B4E96` / 紫 `#5B45C4` / 棕金 `#B46A00`），冒号次级灰；**字重 400（较粗体笔画瘦约 30%）**；数字用 sans-serif + `tnum` 等宽数字（0 为空心，无中间点、无斜线）；日期行分段着色：日期灰、星期紫、农历金（如 `2026-12-19 星期六 · 农历十一月十一`，`Lunar.java` 1900–2100 查表法含闰月；超宽自动缩字号）；右上角 UTC 实时时间 `UTC HH:mm:ss`（24 小时制 00–23，冰蓝/深蓝与「时」同色）；标题主题色 | `DashView.drawClockCard` |
-| 附加：区县天气实况 | 时间模块正下方的天气卡，标题为「当前县/区 + 天气实况」（如「福田区 天气实况」，未知仅「天气实况」，县/区名由定位反查并随移动 >20 km 更新）用主题色；天气图标 + 主温度（数字 72px **按冷暖着色**：<0 冰蓝、<10 冷蓝、<20 青、<30 暖金、<35 橙、≥35 红；单位 `°C` 缩为数字 2/3 同基线，超宽整体等比缩小）+ 天气现象（34px 大字，**按类型着色**：晴/晴间多云暖金、多云/阴蓝灰、雨蓝、雪冰青、雷暴紫）+ 体感（标签灰 + 数值按冷暖着色）+ 最高（暖金，左）/ 最低（冷蓝，右）39px 左右分列与湿度数值一致 + 2×2 网格（标签 20.8px 次级灰；数值扩大 30% 各点缀色：湿度蓝 39px、风绿 33.8px、云量紫 39px、降水概率青 39px，超宽自动缩字号）；无实况数据时占位全灰。数据来自 **Open-Meteo**（免费免 key、HTTPS、`current` + `daily`），按 GPS 位置 10 分钟刷新 / 移动 >20 km 提前刷 / 失败 60 秒重试；缓存跨重启，冷启动先显示缓存；无定位显示「等待定位」，无网络保留旧值标「数据滞后」 | `WeatherTracker.java`、`DashService.doTick`、`DashView.drawWeatherCard/drawWeatherIcon/tempTone/condTone` |
+| 附加：区县天气实况 | 时间模块正下方的天气卡，标题为「当前县/区 + 天气实况」（如「福田区 天气实况」，未知仅「天气实况」，县/区名由定位反查并随移动 >20 km 更新）用主题色；天气图标 + 主温度（数字 72px **按冷暖着色**：<0 冰蓝、<10 冷蓝、<20 青、<30 暖金、<35 橙、≥35 红；单位 `°C` 缩为数字 2/3 同基线，超宽整体等比缩小）+ 天气现象（34px 大字，**按类型着色**：晴/晴间多云暖金、多云/阴蓝灰、雨蓝、雪冰青、雷暴紫）+ 体感（标签灰 + 数值按冷暖着色）。分隔线 y=500，**下半部分字号与里程/定位模块一致、无粗体**：最高/最低（前缀 25px 灰 + 主数值 40.8px 暖金/冷蓝，同行左右列 x=884/1060）；四格（湿度蓝 / 风绿 / 云量紫 / 降水概率青）标签 21.6px + 数值 40.8px 同行，风并入方向「风 东北风」+「N 级」，三行基线 548/600/652（行距 52 居中，超列宽等比缩）。无实况数据时占位全灰。数据来自 **Open-Meteo**（免费免 key、HTTPS、`current` + `daily`），按 GPS 位置 10 分钟刷新 / 移动 >20 km 提前刷 / 失败 60 秒重试；缓存跨重启，冷启动先显示缓存；无定位显示「等待定位」，无网络保留旧值标「数据滞后」 | `WeatherTracker.java`、`DashService.doTick`、`DashView.drawWeatherCard/drawWeatherIcon/drawHintValue/tempTone/condTone` |
 | 8. 数据获取参考接口文档 | 只走文档确认有效的路径：Binder code 1 注册回调 + 回调码 1/15/16/3；不调任何 getter、不调 code 3/47 写操作；不断重连逻辑按文档 6.3 实现 | `CarBus.java` |
-| 9. 车速采集车辆系统数据 | 车速主源 = 车况总线回调 code 15；新鲜期 3 s 高亮、保留期 30 s 变暗，超期无数据才用 GPS 速度兜底并明确标注「GPS 推算 · 兜底」；**车速大号数字按区间着色（按显示整数判定）：0–50 蓝 `#62B6FF`/日 `#1D6FD0`、51–100 绿、101–125 橙、126 及以上红**；**数字字号基准 140（较原 200 缩小 30%，无数据占位 105），三位数超宽自动等比缩放**；**车速界面高度缩小 20%**（分隔线 y=516→434，车道 y=200→512 改为 181→430），**速度读数（数字 + `km/h` + 更新秒数）绕 (640,310) 水平轴透视前倾 30°**（透视距离 760，上沿后仰/下沿靠近，与 3D 车道同一消失方向）；**车速卡上半部带 3D 车道背景**：透视梯形路面 y=200→512、半宽 26→186 顶部淡入，两侧路缘实线（1.2→11px）+ 11 段中央透视虚线，日间浅灰蓝 `#F2F6FB→#E2ECF6` + 白虚线 / `#BCD0E5` 路缘，夜间 `#121A23→#0A0F15` + `#3E6A85` 虚线 / `#2B4A5E` 路缘；**分隔线以下里程信息字体整体扩大 20%**（标签 21.6px、主数值 40.8px、辅助行 19.2px、提示 15.6px），**多色**：行驶时间 / 今日时长=时间色（夜冰蓝 `#8FD8FF`/日深蓝 `#0B4E96`）、里程 / 今日里程=紫色（夜 `#B9A6FF`/日 `#5B45C4`）、均速与最高数字按车速区间色、标签与单位次级灰，分段文字超宽自动缩放 | `CarBus.Cb`、`DashService.currentSpeedKmh`、`DashView.drawSpeedCard/drawLaneBg` |
+| 9. 车速采集车辆系统数据 | 车速主源 = 车况总线回调 code 15；新鲜期 3 s 高亮、保留期 30 s 变暗，超期无数据才用 GPS 速度兜底并明确标注「GPS 推算 · 兜底」；**车速大号数字按区间着色（按显示整数判定）：0–50 蓝、51–100 绿、101–125 橙、126 及以上红**；**数字字号基准 140（无数据占位 105），三位数超宽自动缩放**；**车速显示区高度 +50px**（车道 yH=181/yB=480，透视中心 (640,335)，数字/km/h/时龄基线 377/412/441，绕 (640,335) 前倾 30°）；**车速卡上半部带 3D 车道背景**：透视梯形路面、两侧路缘实线（1.2→11px）+ 11 段中央透视虚线，日间 `#F2F6FB→#E2ECF6` 白虚线 / `#BCD0E5` 路缘，夜间 `#121A23→#0A0F15` + `#3E6A85` 虚线 / `#2B4A5E` 路缘；分隔线 y=500（里程信息上移至车速底部，去掉底部清零提示语）；里程模块标签 21.6、主值 40.8、均速/最高与今日行 25px，行基线 526/578/628/672；多色：时长=时间色、里程=紫色、均速/最高数字按车速区间色、标签/单位次级灰；**全局取消粗体（700→500）** | `CarBus.Cb`、`DashService.currentSpeedKmh`、`DashView.drawSpeedCard/drawLaneBg` |
 
 ---
 
@@ -41,7 +41,7 @@ TS10 车机（Android 10，无 root）用全屏行车仪表：经纬度 / 海拔
 
 ```bash
 adb connect <车机IP>:5555
-adb install -r CarDash-1.0.9.apk
+adb install -r CarDash-1.0.11.apk
 
 # 定位（经纬度/海拔）
 adb shell pm grant com.maxwell.cardash android.permission.ACCESS_FINE_LOCATION
@@ -169,7 +169,7 @@ adb shell am start -n com.maxwell.cardash/.MainActivity
 cardash/
 ├── AndroidManifest.xml
 ├── build.sh
-├── CarDash-1.0.9.apk           ← 成品（文件名随 versionName）
+├── CarDash-1.0.11.apk          ← 成品（文件名随 versionName）
 ├── preview/
 │   ├── dashboard-preview.html  ← 可交互日/夜预览（支持 press/banner/saver/ovr/offline/wx/code 参数）
 │   └── preview-{night,day,offline,manual,press,saver,wxclear,wxrain}.png

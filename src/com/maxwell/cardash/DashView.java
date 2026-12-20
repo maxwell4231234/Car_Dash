@@ -45,7 +45,7 @@ public class DashView extends View {
     private static final RectF R_WEATHER = new RectF(856, 316, 1252, 692);
 
     /** 清零长按只认「本次行程」里程信息区域（车速卡分隔线以下） */
-    private static final float TRIP_L = 442f, TRIP_T = 434f, TRIP_R = 838f, TRIP_B = 692f;
+    private static final float TRIP_L = 442f, TRIP_T = 500f, TRIP_R = 838f, TRIP_B = 692f;
 
     // ---------- 夜间配色 ----------
     private static final int N_BG = 0xFF0E1217;
@@ -148,9 +148,9 @@ public class DashView extends View {
 
     private final Typeface tfLight = Typeface.create("sans-serif-light", Typeface.NORMAL);
     private final Typeface tfMed = Typeface.create("sans-serif-medium", Typeface.NORMAL);
-    private final Typeface tfBold = Typeface.create("sans-serif", Typeface.BOLD);
     // 数字用 sans-serif（Roboto：0 干净空心无点无斜线）+ tnum 等宽数字，替代带点 0 的 monospace
-    private final Typeface tfMono = Typeface.create("sans-serif", Typeface.BOLD);
+    // 全局取消粗体（700→500）：数字统一用 medium（500）字重 + tnum
+    private final Typeface tfMono = Typeface.create("sans-serif-medium", Typeface.NORMAL);
     private final Typeface tfMonoR = Typeface.create("sans-serif", Typeface.NORMAL);
 
     private long lastFrame = 0;
@@ -410,8 +410,18 @@ public class DashView extends View {
 
     /** 多色分段文字（右对齐）：返回总宽 */
     private float textRightSegs(Canvas c, float rx, float y, float size, Typeface tf, Seg... segs) {
+        return textRightSegs(c, rx, y, size, 0f, tf, segs);
+    }
+
+    /** 多色分段文字（右对齐）：整体超宽时等比缩放字号；返回总宽 */
+    private float textRightSegs(Canvas c, float rx, float y, float size, float maxW, Typeface tf, Seg... segs) {
         float total = 0f;
         for (Seg s : segs) total += measure(s.t, size, tf);
+        if (maxW > 0f && total > maxW && total > 0f) {
+            size *= maxW / total;
+            total = 0f;
+            for (Seg s : segs) total += measure(s.t, size, tf);
+        }
         float cx = rx - total;
         for (Seg s : segs) {
             if (s.t.isEmpty()) continue;
@@ -485,7 +495,7 @@ public class DashView extends View {
 
     // 车速卡 3D 车道背景：透视梯形路面 + 两侧路缘实线 + 中央透视虚线（近宽远窄、近长远短），昼夜各自配色
     private void drawLaneBg(Canvas c) {
-        final float cx = 640f, yH = 181f, yB = 430f;
+        final float cx = 640f, yH = 181f, yB = 480f;
         final float h0 = 26f, h1 = 186f;
         int cTop = col(N_ROAD_TOP, D_ROAD_TOP), cBot = col(N_ROAD_BOT, D_ROAD_BOT);
         int cEdge = col(N_ROAD_EDGE, D_ROAD_EDGE), cDash = col(N_ROAD_DASH, D_ROAD_DASH);
@@ -604,35 +614,35 @@ public class DashView extends View {
             ageStr = st.busBound ? "已连接车辆总线 · 等待车速" : "车辆总线未连接";
         }
 
-        // 速度读数（数字 / km/h / 时龄）整体绕 (640,310) 水平轴前倾 30°，与 3D 车道同一消失方向
-        // 车速界面高度缩小 20% 后读数区域同步上移（原 362/414/458/494 → 310/352/387/416）
+        // 速度读数（数字 / km/h / 时龄）整体绕 (640,335) 水平轴前倾 30°，与 3D 车道同一消失方向
+        // 车速显示区高度 +50px：车道 yB 480、透视中心 335、基线 377/412/441
         c.save();
-        c.concat(tiltMatrix(640f, 310f, SPEED_TILT, SPEED_PERSP));
-        text(c, spdStr, 640, 352, spdSize, spdColor, tfLight, Paint.Align.CENTER);
-        text(c, "km/h", 640, 387, 30, cDim, tfMed, Paint.Align.CENTER);
-        text(c, ageStr, 640, 416, 18, cFaint, tfMonoR, Paint.Align.CENTER);
+        c.concat(tiltMatrix(640f, 335f, SPEED_TILT, SPEED_PERSP));
+        text(c, spdStr, 640, 377, spdSize, spdColor, tfLight, Paint.Align.CENTER);
+        text(c, "km/h", 640, 412, 30, cDim, tfMed, Paint.Align.CENTER);
+        text(c, ageStr, 640, 441, 18, cFaint, tfMonoR, Paint.Align.CENTER);
         c.restore();
 
-        // 分隔线（上移 82px：车速区高度 412 → 330，缩小 20%）
+        // 分隔线（里程信息上移至车速底部；与右列定位/天气模块顶线统一 y=500）
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(1.5f);
         p.setColor(col(N_STROKE, D_STROKE));
-        c.drawLine(474, 434, 808, 434, p);
+        c.drawLine(474, 500, 808, 500, p);
         p.setStyle(Paint.Style.FILL);
 
         // 本次行程：行驶时间（蓝，与时钟同色系）/ 里程（紫）；标签灰、单位次级灰
-        // 里程信息字体整体扩大 20%（标签 18→21.6，主数值 34→40.8，辅助行 16→19.2，提示 13→15.6）
-        text(c, "行驶时间", 474, 474, 21.6f, cDim, tfMed, Paint.Align.LEFT);
+        // 行距加大适应模块高度：标签 526 / 主值 578 / 均速最高 628 / 今日 672
+        text(c, "行驶时间", 474, 526, 21.6f, cDim, tfMed, Paint.Align.LEFT);
         String tStr = fmtDuration(st.driveMs);
         float tSize = fitSize(tStr, 168f, 40.8f, tfMono);
-        text(c, tStr, 474, 534, tSize, cClock, tfMono, Paint.Align.LEFT);
+        text(c, tStr, 474, 578, tSize, cClock, tfMono, Paint.Align.LEFT);
 
-        text(c, "行驶里程", 666, 474, 21.6f, cDim, tfMed, Paint.Align.LEFT);
+        text(c, "行驶里程", 666, 526, 21.6f, cDim, tfMed, Paint.Align.LEFT);
         String dStr = String.format(Locale.US, "%.2f", st.distanceKm);
         float dSize = fitSize(dStr, 104f, 40.8f, tfMono);
-        text(c, dStr, 666, 534, dSize, cViolet, tfMono, Paint.Align.LEFT);
+        text(c, dStr, 666, 578, dSize, cViolet, tfMono, Paint.Align.LEFT);
         float dw = measure(dStr, dSize, tfMono);
-        text(c, "km", 666 + dw + 5, 534, 21.6f, cDim, tfMed, Paint.Align.LEFT);
+        text(c, "km", 666 + dw + 5, 578, 21.6f, cDim, tfMed, Paint.Align.LEFT);
 
         // 本次均速 / 最高车速：数字按车速区间色（蓝≤50 / 绿≤100 / 橙≤125 / 红>125），单位次级灰
         double avgV = st.driveMs >= 10000L
@@ -656,17 +666,15 @@ public class DashView extends View {
             spdSegs.add(new Seg(String.format(Locale.US, "%d", mv), speedRangeColor(mv, cBlue, cGreen, cAmber, cRed)));
             spdSegs.add(new Seg(" km/h", cDim));
         }
-        textSegs(c, 474, 584, 19.2f, 332f, tfMed, spdSegs.toArray(new Seg[0]));
+        textSegs(c, 474, 628, 25f, 332f, tfMed, spdSegs.toArray(new Seg[0]));
 
         // 今日行程（跨重启保留，跨天清零）：时长蓝、里程紫，与上方本次行程同色系
-        textSegs(c, 474, 618, 19.2f, 332f, tfMed,
+        textSegs(c, 474, 672, 25f, 332f, tfMed,
                 new Seg("今日 ", cDim),
                 new Seg(fmtDuration(st.todayDriveMs), cClock),
                 new Seg(" · ", cFaint),
                 new Seg(String.format(Locale.US, "%.2f", st.todayDistanceKm), cViolet),
                 new Seg(" km", cDim));
-
-        text(c, "长按此区域 1.2 秒 · 清零行程", 640, 674, 15.6f, cFaint, tfMed, Paint.Align.CENTER);
     }
 
     private static int speedRangeColor(int v, int blue, int green, int amber, int red) {
@@ -690,11 +698,31 @@ public class DashView extends View {
 
         // ---------- 上半：方位角 ----------
         text(c, "方位角", 56, 150, 24, cDim, tfMed, Paint.Align.LEFT);
-        String srcTag = st.headingSrc == 2 ? "GPS 航向" : st.headingSrc == 1 ? "电子罗盘" : "无方向数据";
-        text(c, srcTag, 396, 150, 16, st.headingSrc == 0 ? cFaint : cDim, tfMed, Paint.Align.RIGHT);
+        // 右上角原「GPS 航向」：改为卫星信息（卫星数 + 北斗/GPS 星座计数），超 252 等比缩字号
+        boolean hasGnss = st.gnssTs > 0 && st.gnssTotal > 0;
+        java.util.ArrayList<Seg> tagSegs = new java.util.ArrayList<>();
+        if (hasGnss) {
+            tagSegs.add(new Seg("卫星 ", cDim));
+            tagSegs.add(new Seg(String.format(Locale.US, "%d/%d", st.gnssUsed, st.gnssTotal),
+                    st.gnssUsed > 0 ? cGpsSat : cFaint));
+            StringBuilder cs = new StringBuilder();
+            if (st.gnssUsed > 0) {
+                if (st.gnssBd > 0) cs.append("北斗 ").append(st.gnssBd);
+                if (st.gnssGps > 0) {
+                    if (cs.length() > 0) cs.append(" · ");
+                    cs.append("GPS ").append(st.gnssGps);
+                }
+                if (cs.length() == 0 && st.gnssGlo > 0) cs.append("GLONASS ").append(st.gnssGlo);
+                if (cs.length() == 0 && st.gnssGal > 0) cs.append("Galileo ").append(st.gnssGal);
+            }
+            if (cs.length() > 0) tagSegs.add(new Seg(" · " + cs, cDim));
+        } else {
+            tagSegs.add(new Seg("卫星 --", cFaint));
+        }
+        textRightSegs(c, 396, 150, 16f, 252f, tfMed, tagSegs.toArray(new Seg[0]));
 
-        // 取消罗盘上方「当前方向」大字；罗盘整体上移 30%（直径 246 × 30% ≈ 74px，中心 337 → 263）
-        float cx = 226f, cy = 263f, R = 123f;
+        // 罗盘整体上移 50px（中心 363 → 313）并放大 20%（半径 123 → 147.6）
+        float cx = 226f, cy = 313f, R = 147.6f;
         boolean hasH = !Float.isNaN(st.heading);
         if (hasH) {
             float hTarget = norm(st.heading);
@@ -722,15 +750,15 @@ public class DashView extends View {
         float spin = hasH ? -animHeading : 0f;
         float cosT = (float) Math.cos(Math.toRadians(COMPASS_TILT));
 
-        // 投影：倾斜盘面投在卡片上的径向柔影（夜间黑 / 日间蓝灰）
+        // 投影：倾斜盘面投在卡片上的径向柔影（夜间黑 / 日间蓝灰；0.78R→1.16R，0 / .55 / 1 三段）
         c.save();
-        c.translate(cx, cy + 10f);
+        c.translate(cx, cy + 12f);
         c.scale(1f, Math.max(0.05f, cosT));
         p.setStyle(Paint.Style.FILL);
-        // 内圈 0.78R 内均匀半透明 → 到 1.16R 渐隐（与预览 radial 0.78R→1.16R 同曲线）
+        int sh0 = col(alpha(0xFF000000, 0.64f), alpha(0xFF1B3154, 0.30f));
+        int sh1 = col(alpha(0xFF000000, 0.52f), alpha(0xFF1B3154, 0.22f));
         p.setShader(new RadialGradient(0f, 0f, R * 1.16f,
-                new int[]{col(0xA4000000, 0x4D1B3154), col(0xA4000000, 0x4D1B3154),
-                        col(0x85000000, 0x381B3154), 0x00000000},
+                new int[]{sh0, sh0, sh1, 0x00000000},
                 new float[]{0f, 0.6724f, 0.8526f, 1f}, Shader.TileMode.CLAMP));
         c.drawCircle(0f, 0f, R * 1.16f, p);
         p.setShader(null);
@@ -740,8 +768,8 @@ public class DashView extends View {
         c.save();
         c.concat(tiltMatrix(cx, cy, COMPASS_TILT, COMPASS_PERSP));
 
-        // 盘沿厚度：向下偏移 6px 的侧壁圆柱（倾斜后底部露出月牙形侧沿）+ 底缘细高光
-        float th = 6f;
+        // 盘沿厚度：向下偏移侧壁圆柱（倾斜后底部露出月牙形侧沿）+ 底缘细高光
+        float th = 7.2f;
         p.setStyle(Paint.Style.FILL);
         p.setShader(new LinearGradient(0f, cy + R * 0.4f, 0f, cy + R + th,
                 col(N_COMPASS_WALL_TOP, D_COMPASS_WALL_TOP),
@@ -751,7 +779,7 @@ public class DashView extends View {
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(1f);
         p.setColor(col(alpha(N_COMPASS, 0.50f), alpha(D_COMPASS, 0.45f)));
-        c.drawCircle(cx, cy + th, R - 0.6f, p);
+        c.drawCircle(cx, cy + th, R - 0.72f, p);
 
         // 表盘底 + 高对比外环（主色→深色渐变）+ 内衬细环
         p.setStyle(Paint.Style.FILL);
@@ -759,69 +787,66 @@ public class DashView extends View {
         c.drawCircle(cx, cy, R, p);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeCap(Paint.Cap.BUTT);
-        p.setStrokeWidth(3f);
+        p.setStrokeWidth(3.6f);
         p.setShader(new LinearGradient(cx - R, cy - R, cx + R, cy + R, cCompass, cCompassDeep, Shader.TileMode.CLAMP));
-        c.drawCircle(cx, cy, R - 1.5f, p);
+        c.drawCircle(cx, cy, R - 1.8f, p);
         p.setShader(null);
-        p.setStrokeWidth(1.2f);
+        p.setStrokeWidth(1.44f);
         p.setColor(alpha(cCompassDeep, 0.55f));
-        c.drawCircle(cx, cy, R - 6.5f, p);
+        c.drawCircle(cx, cy, R - 7.8f, p);
 
         // 刻度随航向整体旋转，使当前朝向始终对准正上方；主/中/次刻度分色
         for (int deg = 0; deg < 360; deg += 15) {
             boolean major = deg % 90 == 0, mid = deg % 45 == 0;
-            float len = major ? 16f : mid ? 11f : 6f;
-            p.setStrokeWidth(major ? 2.8f : mid ? 2.2f : 1.6f);
+            float len = major ? 19.2f : mid ? 13.2f : 7.2f;
+            p.setStrokeWidth(major ? 3.36f : mid ? 2.64f : 1.92f);
             p.setStrokeCap(Paint.Cap.BUTT);
             p.setColor(major ? cCompass : mid ? alpha(cCompass, 0.85f) : alpha(cCompassDeep, 0.85f));
             c.save();
             c.rotate(spin + deg, cx, cy);
-            c.drawLine(cx, cy - R + 9f, cx, cy - R + 9f + len, p);
+            c.drawLine(cx, cy - R + 10.8f, cx, cy - R + 10.8f + len, p);
             c.restore();
         }
         p.setStrokeCap(Paint.Cap.BUTT);
 
         // 顶部固定基准标（移到盘内）：当前朝向永远指向它
         path.reset();
-        path.moveTo(cx, cy - R + 9f);
-        path.lineTo(cx - 9f, cy - R + 25f);
-        path.lineTo(cx + 9f, cy - R + 25f);
+        path.moveTo(cx, cy - R + 10.8f);
+        path.lineTo(cx - 10.8f, cy - R + 30f);
+        path.lineTo(cx + 10.8f, cy - R + 30f);
         path.close();
         p.setStyle(Paint.Style.FILL);
         p.setColor(hasH ? cCompass : cFaint);
         c.drawPath(path, p);
         c.restore();
 
-        // 外圈方位字（不倾斜，仅按盘面投影定位，文字始终水平正放）；罗盘字体整体扩大 50%（22→33）
+        // 外圈方位字（不倾斜，仅按盘面投影定位，文字始终水平正放）；放大 20% 后 37px，略内收 lr=172.5
         String[] labels = {"北", "东", "南", "西"};
-        float lr = 146f;
+        float lr = 172.5f;
         for (int i = 0; i < 4; i++) {
             double a = Math.toRadians(spin + i * 90f);
             float dx = (float) (Math.sin(a) * lr), dy = -(float) (Math.cos(a) * lr);
             float s = tiltScaleAt(dy, COMPASS_TILT, COMPASS_PERSP);
             float lx = cx + dx * s, ly = cy + dy * cosT * s;
-            text(c, labels[i], lx, ly + 11f, 33, i == 0 ? cCompassRed : cCompass, tfBold, Paint.Align.CENTER);
+            text(c, labels[i], lx, ly + 12.4f, 37, i == 0 ? cCompassRed : cCompass, tfMed, Paint.Align.CENTER);
         }
 
-        // 盘内四向度数（0/90/180/270，不带 ° 单位；不倾斜，随盘面投影定位）；15→22.5
+        // 盘内四向度数（0/90/180/270，不带 ° 单位；不倾斜，随盘面投影定位）
         String[] degLabels = {"0", "90", "180", "270"};
-        float dr = 80f;
+        float dr = 96f;
         for (int i = 0; i < 4; i++) {
             double a = Math.toRadians(spin + i * 90f);
             float dx = (float) (Math.sin(a) * dr), dy = -(float) (Math.cos(a) * dr);
             float s = tiltScaleAt(dy, COMPASS_TILT, COMPASS_PERSP);
             float lx = cx + dx * s, ly = cy + dy * cosT * s;
-            text(c, degLabels[i], lx, ly + 7f, 22.5f, i == 0 ? cCompassRed : cCompass, tfMono, Paint.Align.CENTER);
+            text(c, degLabels[i], lx, ly + 8.4f, 27, i == 0 ? cCompassRed : cCompass, tfMono, Paint.Align.CENTER);
         }
 
-        // 中心当前角度（三位整数，不带 °）；38→57
+        // 中心当前角度（三位整数，不带 °）
         String hStr = hasH ? String.format(Locale.US, "%03d", Math.round(norm(animHeading)) % 360) : "--";
-        text(c, hStr, cx, cy + 19f, 57, hasH ? cCompassText : cFaint, tfMono, Paint.Align.CENTER);
+        text(c, hStr, cx, cy + 22.8f, 68.4f, hasH ? cCompassText : cFaint, tfMono, Paint.Align.CENTER);
 
-        // ---------- 下半：GPS 分栏网格（方案 B：无内嵌底板，细线分格 2×1 数据格） ----------
-        // 罗盘上移后此区整体上提（分隔线 496→428），定位信息字体扩大 50%
-        long fixAge = st.gpsTs > 0 ? now - st.gpsTs : -1;
-        boolean freshFix = st.gpsHasFix && fixAge >= 0 && fixAge < 5000L;
+        // ---------- 下半：GPS 分栏（顶线 y=500 与里程/天气下半部统一，底 692，高 192） ----------
         boolean hasFix = st.gpsHasFix;
         boolean hasLast = !Double.isNaN(st.lastLat) && !Double.isNaN(st.lastLon);
         boolean show = hasFix || hasLast;
@@ -832,21 +857,39 @@ public class DashView extends View {
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(1.5f);
         p.setColor(cStroke);
-        c.drawLine(56, 428, 396, 428, p);
+        c.drawLine(56, 500, 396, 500, p);
+        p.setStyle(Paint.Style.FILL);
 
-        // 标题行：GPS 定位 ｜ ● 状态（16→24 / 15→22.5）
-        text(c, "GPS 定位", 56, 464, 24, cAccent, tfMed, Paint.Align.LEFT);
+        // 顶行左侧：GPS 信号强度（5 根信号柱 + 「信号 xx dB」）
+        String sig = "信号 --";
+        if (hasGnss && st.gnssUsed > 0 && !Float.isNaN(st.gnssCn0)) {
+            sig = String.format(Locale.US, "信号 %.0f dB", st.gnssCn0);
+        }
+        int barLevel = 0;
+        if (hasGnss && st.gnssUsed > 0 && !Float.isNaN(st.gnssCn0)) {
+            float cn = st.gnssCn0;
+            barLevel = cn >= 40f ? 5 : cn >= 36f ? 4 : cn >= 32f ? 3 : cn >= 28f ? 2 : 1;
+        }
+        int barOn = barLevel <= 0 ? cFaint : barLevel <= 2 ? cAmber : cGreen;
+        float barBase = 532f;
+        for (int i = 0; i < 5; i++) {
+            float bh = 7.5f + i * 3.6f;
+            tmp.set(56 + i * 6.6f, barBase - bh, 56 + i * 6.6f + 4.2f, barBase);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(i < barLevel ? barOn : cStroke);
+            c.drawRoundRect(tmp, 1.4f, 1.4f, p);
+        }
+        text(c, sig, 56 + 30.6f + 8f, barBase, 21.6f, cDim, tfMed, Paint.Align.LEFT);
+
+        // 顶行右侧：定位状态（右对齐，超 164 等比缩小）
         String status;
         int sc;
         if (!st.gpsEnabled) {
             status = "GPS 已关闭";
             sc = cRed;
-        } else if (freshFix) {
+        } else if (hasFix) {
             status = st.accuracy > 0 ? String.format(Locale.US, "已定位 · ±%.0fm", st.accuracy) : "已定位";
             sc = cGreen;
-        } else if (hasFix) {
-            status = "定位信号弱";
-            sc = cAmber;
         } else if (hasLast) {
             status = "上次位置 · 等待定位";
             sc = cAmber;
@@ -854,82 +897,44 @@ public class DashView extends View {
             status = "等待定位…";
             sc = cAmber;
         }
-        float stSize = fitSize(status, 230f, 22.5f, tfMed);
+        float stSize = fitSize(status, 164f, 21.6f, tfMed);
         float stW = measure(status, stSize, tfMed);
-        text(c, status, 396, 464, stSize, sc, tfMed, Paint.Align.RIGHT);
+        text(c, status, 396, barBase, stSize, sc, tfMed, Paint.Align.RIGHT);
         p.setStyle(Paint.Style.FILL);
         p.setColor(sc);
-        c.drawCircle(396 - stW - 13f, 458f, 5f, p);
+        c.drawCircle(396 - stW - 11f, barBase - 5.5f, 4.5f, p);
 
-        // 网格线：竖线 x=232（y 484–596）+ 横线 y=600
+        // 横线 y=648（去掉原竖线与「卫星 12/18」后，海拔单格占整行）
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(1f);
         p.setColor(cStroke);
-        c.drawLine(232, 484, 232, 596, p);
-        c.drawLine(56, 600, 396, 600, p);
+        c.drawLine(56, 648, 396, 648, p);
         p.setStyle(Paint.Style.FILL);
 
-        // ---- 左格：卫星 ----
-        text(c, "卫星", 56, 508, 19.5f, cDim, tfMed, Paint.Align.LEFT);
-        boolean hasGnss = st.gnssTs > 0 && st.gnssTotal > 0;
-        String satV = hasGnss ? String.format(Locale.US, "%d/%d", st.gnssUsed, st.gnssTotal) : "--";
-        int satC = hasGnss && st.gnssUsed > 0 ? cGpsSat : cFaint;
-        float satSize = fitSize(satV, 120f, 45f, tfMono);   // 30→45
-        text(c, satV, 56, 558, satSize, satC, tfMono, Paint.Align.LEFT);
-        float satW = measure(satV, satSize, tfMono);
-
-        int barLevel = 0;
-        if (hasGnss && st.gnssUsed > 0 && !Float.isNaN(st.gnssCn0)) {
-            float cn = st.gnssCn0;
-            barLevel = cn >= 40f ? 5 : cn >= 36f ? 4 : cn >= 32f ? 3 : cn >= 28f ? 2 : 1;
-        }
-        int barOn = barLevel <= 0 ? cFaint : barLevel <= 2 ? cAmber : cGreen;
-        float barX = 56f + satW + 8f;
-        for (int i = 0; i < 5; i++) {
-            float bh = 9f + i * 5f;
-            tmp.set(barX + i * 10.5f, 558f - bh, barX + i * 10.5f + 6f, 558f);
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(i < barLevel ? barOn : cStroke);
-            c.drawRoundRect(tmp, 1.5f, 1.5f, p);
-        }
-
-        StringBuilder sb = new StringBuilder();
-        if (hasGnss && st.gnssUsed > 0) {
-            if (st.gnssBd > 0) sb.append("北斗 ").append(st.gnssBd);
-            if (st.gnssGps > 0) {
-                if (sb.length() > 0) sb.append(" · ");
-                sb.append("GPS ").append(st.gnssGps);
-            }
-            if (sb.length() == 0 && st.gnssGlo > 0) sb.append("GLONASS ").append(st.gnssGlo);
-            if (sb.length() == 0 && st.gnssGal > 0) sb.append("Galileo ").append(st.gnssGal);
-        }
-        if (sb.length() > 0) {
-            String constStr = sb.toString();
-            text(c, constStr, 56, 590, fitSize(constStr, 166f, 19.5f, tfMed), cDim, tfMed, Paint.Align.LEFT);
-        }
-
-        // ---- 右格：海拔 ----
+        // 中间行：海拔（标签 + 数值同行，单格整行，主数值 40.8）
+        final float LBL = 21.6f, GAP = 6f, ROW_Y = 608f;
         double altV = hasFix ? st.alt : st.lastAlt;
         boolean hasAlt = show && !Double.isNaN(altV);
         String alt = hasAlt ? String.format(Locale.US, "%.1f m", altV) : "--";
         int altColor = hasFix ? cGpsAlt : hasLast ? cDim : cFaint;
-        text(c, "海拔", 254, 508, 19.5f, cDim, tfMed, Paint.Align.LEFT);
-        text(c, alt, 254, 558, fitSize(alt, 142f, 45f, tfMono), altColor, tfMono, Paint.Align.LEFT);   // 30→45
-        if (hasGnss && st.gnssUsed > 0 && !Float.isNaN(st.gnssCn0)) {
-            String sig = String.format(Locale.US, "信号 %.0f dB", st.gnssCn0);
-            text(c, sig, 254, 590, fitSize(sig, 142f, 19.5f, tfMonoR), cDim, tfMonoR, Paint.Align.LEFT);
-        } else if (hasGnss) {
-            text(c, "信号 --", 254, 590, 19.5f, cDim, tfMonoR, Paint.Align.LEFT);
-        }
+        int vc = hasFix ? cGpsCoord : hasLast ? cDim : cFaint;
+        float labW = measure("海拔", LBL, tfMed);
+        float valSize = fitSize(alt, 340f - labW - GAP, 40.8f, tfMono);
+        text(c, "海拔", 56, ROW_Y, LBL, cDim, tfMed, Paint.Align.LEFT);
+        text(c, alt, 56 + labW + GAP, ROW_Y, valSize, altColor, tfMono, Paint.Align.LEFT);
 
-        // ---- 底部：北纬 / 东经 分两行通栏并排（避让宽度不足，字号完整放大 50%：21→31.5） ----
+        // 底部：经纬度同一行，加大到 31.5px（标签与数字间不留空格）
         double latV = hasFix ? st.lat : st.lastLat;
         double lonV = hasFix ? st.lon : st.lastLon;
-        String lat = show ? String.format(Locale.US, "%s %.2f°", latV >= 0 ? "北纬" : "南纬", Math.abs(latV)) : "--";
-        String lon = show ? String.format(Locale.US, "%s %.2f°", lonV >= 0 ? "东经" : "西经", Math.abs(lonV)) : "--";
-        int vc = hasFix ? cGpsCoord : hasLast ? cDim : cFaint;
-        text(c, lat, 56, 638, fitSize(lat, 340f, 31.5f, tfMono), vc, tfMono, Paint.Align.LEFT);
-        text(c, lon, 56, 674, fitSize(lon, 340f, 31.5f, tfMono), vc, tfMono, Paint.Align.LEFT);
+        String coordStr;
+        if (show) {
+            String lat = String.format(Locale.US, "%s%.2f°", latV >= 0 ? "北纬" : "南纬", Math.abs(latV));
+            String lon = String.format(Locale.US, "%s%.2f°", lonV >= 0 ? "东经" : "西经", Math.abs(lonV));
+            coordStr = lat + " " + lon;
+        } else {
+            coordStr = "--";
+        }
+        text(c, coordStr, 56, 681, fitSize(coordStr, 340f, 31.5f, tfMono), vc, tfMono, Paint.Align.LEFT);
     }
 
     // ======================= 时钟卡（右列上） =======================
@@ -1017,8 +1022,8 @@ public class DashView extends View {
         // 天气现象（晴/多云…）放大并按类型着色；主温度数字 72px 按冷暖着色，
         // 单位 °C 缩为其 2/3；宽度不够时整体等比缩小避免与现象文字相撞
         String cond = ok ? WeatherTracker.codeName(st.weatherCode) : "无实况数据";
-        float condSize = fitSize(cond, 140f, 34f, tfBold);
-        float condW = measure(cond, condSize, tfBold);
+        float condSize = fitSize(cond, 140f, 34f, tfMed);
+        float condW = measure(cond, condSize, tfMed);
         String tempNum = ok ? String.format(Locale.US, "%d", Math.round(st.weatherTemp)) : "--";
         String tempUnit = "°C";
         float unitRatio = 2f / 3f;
@@ -1035,7 +1040,7 @@ public class DashView extends View {
         text(c, tempNum, 962, 452, tempSize, tempColor, tfLight, Paint.Align.LEFT);
         text(c, tempUnit, 962 + numW + 2f, 452, tempSize * unitRatio, tempColor, tfLight, Paint.Align.LEFT);
 
-        text(c, cond, 1224, 428, condSize, ok ? condTone(st.weatherCode) : cFaint, tfBold, Paint.Align.RIGHT);
+        text(c, cond, 1224, 428, condSize, ok ? condTone(st.weatherCode) : cFaint, tfMed, Paint.Align.RIGHT);
         // 体感：标签灰 + 数值按冷暖着色（右对齐分段）
         if (ok && !Float.isNaN(st.weatherFeels)) {
             textRightSegs(c, 1224, 458, 16f, tfMed,
@@ -1045,48 +1050,44 @@ public class DashView extends View {
             text(c, "体感 --", 1224, 458, 16, cDim, tfMed, Paint.Align.RIGHT);
         }
 
-        // 分隔线
+        // 分隔线（与里程/定位模块顶线统一 y=500）
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(1.5f);
         p.setColor(col(N_STROKE, D_STROKE));
-        c.drawLine(884, 482, 1224, 482, p);
+        c.drawLine(884, 500, 1224, 500, p);
         p.setStyle(Paint.Style.FILL);
 
-        // 最高（暖金，左）/ 最低（冷蓝，右）：字号与湿度数值一致（30→39），左右分列保证 39px 可完整放下
+        // 下半部分（500..692 高 192）：行距收紧并居中，三行基线 548 / 600 / 652（行距 52）
+        // 最高/最低：提示前缀 25 + 主数值 40.8 同行；左列 x=884 / 右列 x=1060 对齐，列宽 164
         boolean hasRange = ok && !Float.isNaN(st.weatherMax) && !Float.isNaN(st.weatherMin);
-        String hiStr = hasRange
-                ? String.format(Locale.US, "最高 %d°C", Math.round(st.weatherMax)) : "最高 --°C";
-        String loStr = hasRange
-                ? String.format(Locale.US, "最低 %d°C", Math.round(st.weatherMin)) : "最低 --°C";
-        float hlSize = 39f;
-        float hiW = measure(hiStr, hlSize, tfMed), loW = measure(loStr, hlSize, tfMed);
-        if (hiW + loW > 332f) {
-            float k = 332f / (hiW + loW);
-            hlSize *= k;
-        }
-        text(c, hiStr, 884, 528, hlSize, hasRange ? col(N_TEMP_WARM, D_TEMP_WARM) : cFaint, tfMed, Paint.Align.LEFT);
-        text(c, loStr, 1224, 528, hlSize, hasRange ? col(N_TEMP_COLD, D_TEMP_COLD) : cFaint, tfMed, Paint.Align.RIGHT);
+        String hiHint = "最高", loHint = "最低";
+        String hiVal = hasRange ? String.format(Locale.US, "%d°C", Math.round(st.weatherMax)) : "--°C";
+        String loVal = hasRange ? String.format(Locale.US, "%d°C", Math.round(st.weatherMin)) : "--°C";
+        drawHintValue(c, hiHint, hiVal, 884, 548, cDim, hasRange ? col(N_TEMP_WARM, D_TEMP_WARM) : cFaint,
+                false, 164f, 25f, 40.8f, 7f);
+        drawHintValue(c, loHint, loVal, 1060, 548, cDim, hasRange ? col(N_TEMP_COLD, D_TEMP_COLD) : cFaint,
+                false, 164f, 25f, 40.8f, 7f);
 
-        // 详情 2×2：数值各自点缀色（湿度蓝 / 风绿 / 云量紫 / 降水青），标签次级灰
+        // 四格：标签 21.6 + 数值 40.8 同行（风把方向并入标签「风 东北风」，数值只留「N 级」）
         boolean hasHum = ok && st.weatherHum >= 0;
         String hum = hasHum ? (st.weatherHum + "%") : "--";
         boolean hasWind = ok && !Float.isNaN(st.weatherWindDeg) && !Float.isNaN(st.weatherWindKmh);
-        String wind;
-        if (hasWind) {
-            wind = WeatherTracker.windName(st.weatherWindDeg) + " " + WeatherTracker.windLevel(st.weatherWindKmh) + " 级";
-        } else {
-            wind = "--";
-        }
+        String windDir = hasWind ? WeatherTracker.windName(st.weatherWindDeg) : "";
+        String windVal = hasWind ? (WeatherTracker.windLevel(st.weatherWindKmh) + " 级") : "--";
         boolean hasCloud = ok && st.weatherCloud >= 0;
         String cloud = hasCloud ? (st.weatherCloud + "%") : "--";
         boolean hasPop = ok && st.weatherPrecip >= 0;
         String popV = hasPop ? (st.weatherPrecip + "%") : "--";
 
-        // 四格数值/标签字体扩大 30%：标签 16→20.8，数值 30→39、风 26→33.8；行位下移避让
-        weatherCell(c, 884, 562, "湿度", hum, 39, hasHum ? col(N_WX_HUM, D_WX_HUM) : cFaint, cDim, tfMono, 162f);
-        weatherCell(c, 1052, 562, "风", wind, 33.8f, hasWind ? col(N_WX_WIND, D_WX_WIND) : cFaint, cDim, tfMed, 172f);
-        weatherCell(c, 884, 634, "云量", cloud, 39, hasCloud ? col(N_WX_CLOUD, D_WX_CLOUD) : cFaint, cDim, tfMono, 162f);
-        weatherCell(c, 1052, 634, "降水概率", popV, 39, hasPop ? col(N_WX_PRECIP, D_WX_PRECIP) : cFaint, cDim, tfMono, 172f);
+        drawHintValue(c, "湿度", hum, 884, 600, cDim, hasHum ? col(N_WX_HUM, D_WX_HUM) : cFaint,
+                true, 164f, 21.6f, 40.8f, 6f);
+        drawHintValue(c, windDir.isEmpty() ? "风" : ("风 " + windDir), windVal, 1060, 600, cDim,
+                hasWind ? col(N_WX_WIND, D_WX_WIND) : cFaint,
+                false, 164f, 21.6f, 40.8f, 6f);
+        drawHintValue(c, "云量", cloud, 884, 652, cDim, hasCloud ? col(N_WX_CLOUD, D_WX_CLOUD) : cFaint,
+                true, 164f, 21.6f, 40.8f, 6f);
+        drawHintValue(c, "降水概率", popV, 1060, 652, cDim, hasPop ? col(N_WX_PRECIP, D_WX_PRECIP) : cFaint,
+                true, 164f, 21.6f, 40.8f, 6f);
     }
 
     /** 主温度按冷暖着色：冰蓝→冷蓝→青→暖金→橙→红 */
@@ -1110,11 +1111,25 @@ public class DashView extends View {
         return col(N_COND_RAIN, D_COND_RAIN);
     }
 
-    private void weatherCell(Canvas c, float x, float y, String label, String value, float valueSize,
-                             int valueColor, int labelColor, Typeface vf, float maxW) {
-        text(c, label, x, y, 20.8f, labelColor, tfMed, Paint.Align.LEFT);
-        float vs = fitSize(value, maxW, valueSize, vf);
-        text(c, value, x, y + 42f, vs, valueColor, vf, Paint.Align.LEFT);
+    /** 提示标签（小）+ 主数值（大）同行绘制；超出列宽时整体等比缩小 */
+    private void drawHintValue(Canvas c, String hint, String value, float x, float y, int hc, int vc,
+                               boolean monoV, float maxW, float hintSize, float valueSize, float gap) {
+        float pS = hintSize, vS = valueSize, g = gap;
+        boolean hasHint = hint != null && !hint.isEmpty();
+        Typeface vf = monoV ? tfMono : tfMed;
+        float pw = hasHint ? measure(hint, pS, tfMed) : 0f;
+        float vw = measure(value, vS, vf);
+        float total = pw + (hasHint ? g : 0f) + vw;
+        if (maxW > 0f && total > maxW && total > 0f) {
+            float k = maxW / total;
+            pS *= k;
+            vS *= k;
+            g *= k;
+            pw *= k;
+            vw *= k;
+        }
+        if (hasHint) text(c, hint, x, y, pS, hc, tfMed, Paint.Align.LEFT);
+        text(c, value, x + (hasHint ? pw + g : 0f), y, vS, vc, vf, Paint.Align.LEFT);
     }
 
     /** 扁平天气图标：无数据 / 晴 / 晴间多云 / 云 / 雾 / 雨 / 雪 / 雷 */
@@ -1378,7 +1393,7 @@ public class DashView extends View {
         }
         p.setStrokeCap(Paint.Cap.BUTT);
         p.setStyle(Paint.Style.FILL);
-        text(c, "清零", cx, cy + 9f, 26, cText, tfBold, Paint.Align.CENTER);
+        text(c, "清零", cx, cy + 9f, 26, cText, tfMed, Paint.Align.CENTER);
         text(c, "继续按住清零 · 松手取消", cx, cy + r + 42f, 17, cDim, tfMed, Paint.Align.CENTER);
     }
 
@@ -1424,11 +1439,11 @@ public class DashView extends View {
         p.setColor(cAmber);
         c.drawCircle(icx, icy, ir, p);
         p.setStyle(Paint.Style.FILL);
-        text(c, "!", icx, icy + 16f, 46, cAmber, tfBold, Paint.Align.CENTER);
+        text(c, "!", icx, icy + 16f, 46, cAmber, tfMed, Paint.Align.CENTER);
 
         int hours = Math.max(1, st.breakReminderHours);
         text(c, "连续驾驶提醒", 640f, 310f, 24, cDim, tfMed, Paint.Align.CENTER);
-        text(c, "已连续驾驶 " + hours + " 小时", 640f, 380f, 46, cText, tfBold, Paint.Align.CENTER);
+        text(c, "已连续驾驶 " + hours + " 小时", 640f, 380f, 46, cText, tfMed, Paint.Align.CENTER);
         text(c, "请注意休息，避免疲劳驾驶", 640f, 428f, 22, cDim, tfMed, Paint.Align.CENTER);
 
         p.setStyle(Paint.Style.STROKE);
