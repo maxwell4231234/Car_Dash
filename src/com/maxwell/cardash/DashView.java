@@ -421,15 +421,23 @@ public class DashView extends View {
         return total;
     }
 
-    /** 透视前倾矩阵：绕 (cx,cy) 水平轴旋转 deg（上沿后仰、下沿靠近），设计坐标下透视距离 persp */
+    /**
+     * 透视前倾矩阵：绕 (cx,cy) 水平轴旋转 deg（上沿后仰、下沿靠近），设计坐标下透视距离 persp。
+     * 输出必须回到盘心原位：x'' = cx + (x-cx)/w，y'' = cy + cos*(y-cy)/w，w = 1 - k*(y-cy)。
+     * 矩阵行主序展开（含齐次 w）：
+     *   x' = x + cx*(w-1) = x - cx*k*y + cx*k*cy
+     *   y' = cos*y + cy*(w-cos) = (cos-cy*k)*y + cy*(1-cos+k*cy)
+     *   w  = -k*y + 1 + k*cy
+     * 注意：不能只写平移 -cx/-cy 不写回程平移，否则 (cx,cy) 会被投到画布原点（左上角）。
+     */
     private static Matrix tiltMatrix(float cx, float cy, float deg, float persp) {
         double rad = Math.toRadians(deg);
         float cos = (float) Math.cos(rad);
         float k = (float) (Math.sin(rad) / persp);
         Matrix m = new Matrix();
         m.setValues(new float[]{
-                1f, 0f, -cx,
-                0f, cos, -cos * cy,
+                1f, -cx * k, cx * k * cy,
+                0f, cos - cy * k, cy * (1f - cos + k * cy),
                 0f, -k, 1f + k * cy
         });
         return m;
