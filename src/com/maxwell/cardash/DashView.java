@@ -7,8 +7,10 @@ import android.graphics.Canvas;
 import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
@@ -59,11 +61,21 @@ public class DashView extends View {
     private static final int N_RED = 0xFFFF6B6B;
     private static final int N_SPEED = 0xFFF3F7FB;
     private static final int N_SPEED_BLUE = 0xFF62B6FF;
-    // 罗盘高对比主题色：夜间橙，日间深蓝；盘底比卡片更深/更冷以拉开层次
-    private static final int N_COMPASS = 0xFFFF9A2E;
+    // 罗盘高对比主题：夜间「香槟琥珀金」（低蓝光低眩光）/ 日间深蓝；主色 → 深色、盘底、读数、指北红、盘沿侧壁
+    private static final int N_COMPASS = 0xFFF3C06A;
+    private static final int N_COMPASS_DEEP = 0xFFC98A35;
+    private static final int N_COMPASS_BG = 0xFF0B1017;
+    private static final int N_COMPASS_TEXT = 0xFFFFF0D2;
+    private static final int N_COMPASS_RED = 0xFFFF7A6B;
+    private static final int N_COMPASS_WALL_TOP = 0xFF8A5A22;
+    private static final int N_COMPASS_WALL_BOT = 0xFF3D260D;
     private static final int D_COMPASS = 0xFF0B4E96;
-    private static final int N_COMPASS_BG = 0xFF0A0F15;
+    private static final int D_COMPASS_DEEP = 0xFF083C75;
     private static final int D_COMPASS_BG = 0xFFE9F1FA;
+    private static final int D_COMPASS_TEXT = 0xFF0E1B2A;
+    private static final int D_COMPASS_RED = 0xFFD1453B;
+    private static final int D_COMPASS_WALL_TOP = 0xFF0E4D90;
+    private static final int D_COMPASS_WALL_BOT = 0xFF072E58;
     // 车速卡 3D 车道背景（昼夜两套：夜间暗色路面 + 冷青标线，日间浅灰蓝路面 + 白色标线）
     private static final int N_ROAD_TOP = 0xFF121A23;
     private static final int N_ROAD_BOT = 0xFF0A0F15;
@@ -88,6 +100,31 @@ public class DashView extends View {
     private static final int D_RED = 0xFFD1453B;
     private static final int D_SPEED = 0xFF0E1B2A;
     private static final int D_SPEED_BLUE = 0xFF1D6FD0;
+    // 时间 / 天气 / GPS 模块点缀色（夜间柔和亮色 / 日间白底深饱和色）
+    private static final int N_CLOCK = 0xFF8FD8FF, D_CLOCK = 0xFF0B4E96;
+    private static final int N_VIOLET = 0xFFB9A6FF, D_VIOLET = 0xFF5B45C4;
+    private static final int N_LUNAR = 0xFFFFC46B, D_LUNAR = 0xFFB46A00;
+    private static final int N_TEMP_ICE = 0xFFA6E9FF, D_TEMP_ICE = 0xFF0E7FA8;
+    private static final int N_TEMP_COLD = 0xFF7FC8FF, D_TEMP_COLD = 0xFF1D6FD0;
+    private static final int N_TEMP_COOL = 0xFF5FD4F0, D_TEMP_COOL = 0xFF0885A8;
+    private static final int N_TEMP_WARM = 0xFFFFC46B, D_TEMP_WARM = 0xFFB46A00;
+    private static final int N_TEMP_HOT = 0xFFFF9A5B, D_TEMP_HOT = 0xFFC2540A;
+    private static final int N_TEMP_RED = 0xFFFF6B6B, D_TEMP_RED = 0xFFD1453B;
+    private static final int N_COND_SUN = 0xFFFFC46B, D_COND_SUN = 0xFFB46A00;
+    private static final int N_COND_CLOUD = 0xFFA9C8FF, D_COND_CLOUD = 0xFF355C9C;
+    private static final int N_COND_RAIN = 0xFF6FB6FF, D_COND_RAIN = 0xFF1D6FD0;
+    private static final int N_COND_SNOW = 0xFF9BE7FF, D_COND_SNOW = 0xFF0E7FA8;
+    private static final int N_COND_STORM = 0xFFC4A5FF, D_COND_STORM = 0xFF5B45C4;
+    private static final int N_WX_HUM = 0xFF6FB6FF, D_WX_HUM = 0xFF1D6FD0;
+    private static final int N_WX_WIND = 0xFF5BE49B, D_WX_WIND = 0xFF128C5E;
+    private static final int N_WX_CLOUD = 0xFFB9A6FF, D_WX_CLOUD = 0xFF5B45C4;
+    private static final int N_WX_PRECIP = 0xFF5FD4F0, D_WX_PRECIP = 0xFF0885A8;
+    private static final int N_GPS_SAT = 0xFF5FD4F0, D_GPS_SAT = 0xFF0885A8;
+    private static final int N_GPS_ALT = 0xFF5BE49B, D_GPS_ALT = 0xFF128C5E;
+    private static final int N_GPS_COORD = 0xFF9DB9FF, D_GPS_COORD = 0xFF2D4F9E;
+    // 3D 透视前倾：罗盘与速度读数同角度（绕水平轴，上沿后仰 / 下沿靠近），设计坐标下透视距离 760
+    private static final float COMPASS_TILT = 30f, COMPASS_PERSP = 760f;
+    private static final float SPEED_TILT = 30f, SPEED_PERSP = 760f;
 
     private static final String[] WEEK = {"星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"};
     private static final String[] DIRS = {"北", "东北", "东", "东南", "南", "西南", "西", "西北"};
@@ -111,8 +148,9 @@ public class DashView extends View {
     private final Typeface tfLight = Typeface.create("sans-serif-light", Typeface.NORMAL);
     private final Typeface tfMed = Typeface.create("sans-serif-medium", Typeface.NORMAL);
     private final Typeface tfBold = Typeface.create("sans-serif", Typeface.BOLD);
-    private final Typeface tfMono = Typeface.create("monospace", Typeface.BOLD);
-    private final Typeface tfMonoR = Typeface.create("monospace", Typeface.NORMAL);
+    // 数字用 sans-serif（Roboto：0 干净空心无点无斜线）+ tnum 等宽数字，替代带点 0 的 monospace
+    private final Typeface tfMono = Typeface.create("sans-serif", Typeface.BOLD);
+    private final Typeface tfMonoR = Typeface.create("sans-serif", Typeface.NORMAL);
 
     private long lastFrame = 0;
     private float mode = 1f;          // 1 = 日间，0 = 夜间（平滑过渡）
@@ -320,9 +358,14 @@ public class DashView extends View {
 
     // ======================= 基础绘制工具 =======================
 
+    private boolean isMono(Typeface tf) {
+        return tf == tfMono || tf == tfMonoR;
+    }
+
     private void text(Canvas c, String s, float x, float y, float size, int color, Typeface tf, Paint.Align align) {
         p.setStyle(Paint.Style.FILL);
         p.setTypeface(tf);
+        p.setFontFeatureSettings(isMono(tf) ? "tnum" : null);
         p.setTextSize(size);
         p.setColor(color);
         p.setTextAlign(align);
@@ -333,6 +376,7 @@ public class DashView extends View {
     private float measure(String s, float size, Typeface tf) {
         p.setStyle(Paint.Style.FILL);
         p.setTypeface(tf);
+        p.setFontFeatureSettings(isMono(tf) ? "tnum" : null);
         p.setTextSize(size);
         return p.measureText(s);
     }
@@ -341,6 +385,60 @@ public class DashView extends View {
         float w = measure(s, base, tf);
         if (w <= maxW || w <= 0) return base;
         return base * maxW / w;
+    }
+
+    /** 多色分段文字的一段：文本 + 颜色 */
+    private static final class Seg {
+        final String t; final int c;
+        Seg(String t, int c) { this.t = t; this.c = c; }
+    }
+
+    /** 多色分段文字（左对齐）：整体超宽时等比缩放字号；返回绘制宽度 */
+    private float textSegs(Canvas c, float x, float y, float size, float maxW, Typeface tf, Seg... segs) {
+        float total = 0f;
+        for (Seg s : segs) total += measure(s.t, size, tf);
+        if (maxW > 0f && total > maxW && total > 0f) size *= maxW / total;
+        float cx = x;
+        for (Seg s : segs) {
+            if (s.t.isEmpty()) continue;
+            text(c, s.t, cx, y, size, s.c, tf, Paint.Align.LEFT);
+            cx += measure(s.t, size, tf);
+        }
+        return cx - x;
+    }
+
+    /** 多色分段文字（右对齐）：返回总宽 */
+    private float textRightSegs(Canvas c, float rx, float y, float size, Typeface tf, Seg... segs) {
+        float total = 0f;
+        for (Seg s : segs) total += measure(s.t, size, tf);
+        float cx = rx - total;
+        for (Seg s : segs) {
+            if (s.t.isEmpty()) continue;
+            text(c, s.t, cx, y, size, s.c, tf, Paint.Align.LEFT);
+            cx += measure(s.t, size, tf);
+        }
+        return total;
+    }
+
+    /** 透视前倾矩阵：绕 (cx,cy) 水平轴旋转 deg（上沿后仰、下沿靠近），设计坐标下透视距离 persp */
+    private static Matrix tiltMatrix(float cx, float cy, float deg, float persp) {
+        double rad = Math.toRadians(deg);
+        float cos = (float) Math.cos(rad);
+        float k = (float) (Math.sin(rad) / persp);
+        Matrix m = new Matrix();
+        m.setValues(new float[]{
+                1f, 0f, -cx,
+                0f, cos, -cos * cy,
+                0f, -k, 1f + k * cy
+        });
+        return m;
+    }
+
+    /** 倾斜平面内纵向偏移 dy 处的透视缩放系数（与 tiltMatrix 同一投影，供不倾斜文字层定位） */
+    private static float tiltScaleAt(float dy, float deg, float persp) {
+        double rad = Math.toRadians(deg);
+        float z = dy * (float) Math.sin(rad);
+        return persp / (persp - z);
     }
 
     private void card(Canvas c, RectF r, int fill, int stroke) {
@@ -431,9 +529,10 @@ public class DashView extends View {
     private void drawSpeedCard(Canvas c, long now, float dt) {
         card(c, R_SPEED, col(N_CARD, D_CARD), col(N_STROKE, D_STROKE));
         drawLaneBg(c);
-        int cText = col(N_TEXT, D_TEXT), cDim = col(N_DIM, D_DIM), cFaint = col(N_FAINT, D_FAINT);
+        int cDim = col(N_DIM, D_DIM), cFaint = col(N_FAINT, D_FAINT);
         int cGreen = col(N_GREEN, D_GREEN), cAmber = col(N_AMBER, D_AMBER);
         int cRed = col(N_RED, D_RED), cBlue = col(N_SPEED_BLUE, D_SPEED_BLUE);
+        int cClock = col(N_CLOCK, D_CLOCK), cViolet = col(N_VIOLET, D_VIOLET);
 
         text(c, "车速", 474, 158, 26, cDim, tfMed, Paint.Align.LEFT);
 
@@ -481,16 +580,12 @@ public class DashView extends View {
             }
         }
         String spdStr = have ? String.valueOf(Math.round(animSpeed)) : "--";
-        float spdSize = have ? fitSize(spdStr, 330f, 200f, tfLight) : 150f;
+        // 速度数字字号较原 200 缩小 30%（200 → 140；无数据占位按同比例 150 → 105）
+        float spdSize = have ? fitSize(spdStr, 330f, 140f, tfLight) : 105f;
         // 车速数字按区间着色：0–50 蓝、51–100 绿、101–125 橙、126+ 红（按显示出的整数判定）
         int shownSpd = have ? Math.round(animSpeed) : -1;
-        int rangeColor = shownSpd <= 50 ? cBlue
-                : shownSpd <= 100 ? cGreen
-                : shownSpd <= 125 ? cAmber
-                : cRed;
+        int rangeColor = speedRangeColor(shownSpd, cBlue, cGreen, cAmber, cRed);
         int spdColor = have ? (fresh ? rangeColor : alpha(rangeColor, 0.55f)) : cFaint;
-        text(c, spdStr, 640, 414, spdSize, spdColor, tfLight, Paint.Align.CENTER);
-        text(c, "km/h", 640, 458, 30, cDim, tfMed, Paint.Align.CENTER);
 
         String ageStr;
         if (have) {
@@ -499,7 +594,14 @@ public class DashView extends View {
         } else {
             ageStr = st.busBound ? "已连接车辆总线 · 等待车速" : "车辆总线未连接";
         }
-        text(c, ageStr, 640, 492, 18, cFaint, tfMonoR, Paint.Align.CENTER);
+
+        // 速度读数（数字 / km/h / 时龄）整体绕 (640,362) 水平轴前倾 30°，与 3D 车道同一消失方向
+        c.save();
+        c.concat(tiltMatrix(640f, 362f, SPEED_TILT, SPEED_PERSP));
+        text(c, spdStr, 640, 414, spdSize, spdColor, tfLight, Paint.Align.CENTER);
+        text(c, "km/h", 640, 458, 30, cDim, tfMed, Paint.Align.CENTER);
+        text(c, ageStr, 640, 494, 18, cFaint, tfMonoR, Paint.Align.CENTER);
+        c.restore();
 
         // 分隔线
         p.setStyle(Paint.Style.STROKE);
@@ -508,43 +610,72 @@ public class DashView extends View {
         c.drawLine(474, 516, 808, 516, p);
         p.setStyle(Paint.Style.FILL);
 
-        // 本次行程：行驶时间 / 里程
+        // 本次行程：行驶时间（蓝，与时钟同色系）/ 里程（紫）；标签灰、单位次级灰
         text(c, "行驶时间", 474, 548, 18, cDim, tfMed, Paint.Align.LEFT);
         String tStr = fmtDuration(st.driveMs);
         float tSize = fitSize(tStr, 168f, 34f, tfMono);
-        text(c, tStr, 474, 596, tSize, cText, tfMono, Paint.Align.LEFT);
+        text(c, tStr, 474, 596, tSize, cClock, tfMono, Paint.Align.LEFT);
 
         text(c, "行驶里程", 666, 548, 18, cDim, tfMed, Paint.Align.LEFT);
         String dStr = String.format(Locale.US, "%.2f", st.distanceKm);
         float dSize = fitSize(dStr, 96f, 34f, tfMono);
-        text(c, dStr, 666, 596, dSize, cText, tfMono, Paint.Align.LEFT);
+        text(c, dStr, 666, 596, dSize, cViolet, tfMono, Paint.Align.LEFT);
         float dw = measure(dStr, dSize, tfMono);
         text(c, "km", 666 + dw + 6, 596, 18, cDim, tfMed, Paint.Align.LEFT);
 
-        // 本次均速 / 最高车速
-        String avgStr = st.driveMs >= 10000L
-                ? String.format(Locale.US, "%.0f km/h", Math.min(999.0, st.distanceKm / (st.driveMs / 3600000.0)))
-                : "-- km/h";
-        String maxStr = st.tripMaxKmh > 0.5f ? String.format(Locale.US, "%.0f km/h", st.tripMaxKmh) : "-- km/h";
-        text(c, "均速 " + avgStr + " · 最高 " + maxStr, 474, 630, 16, cDim, tfMed, Paint.Align.LEFT);
+        // 本次均速 / 最高车速：数字按车速区间色（蓝≤50 / 绿≤100 / 橙≤125 / 红>125），单位次级灰
+        double avgV = st.driveMs >= 10000L
+                ? Math.min(999.0, st.distanceKm / (st.driveMs / 3600000.0)) : Double.NaN;
+        float maxV = st.tripMaxKmh > 0.5f ? st.tripMaxKmh : Float.NaN;
+        java.util.ArrayList<Seg> spdSegs = new java.util.ArrayList<>();
+        spdSegs.add(new Seg("均速 ", cDim));
+        if (Double.isNaN(avgV)) {
+            spdSegs.add(new Seg("--", cFaint));
+        } else {
+            int av = (int) Math.round(avgV);
+            spdSegs.add(new Seg(String.format(Locale.US, "%d", av), speedRangeColor(av, cBlue, cGreen, cAmber, cRed)));
+            spdSegs.add(new Seg(" km/h", cDim));
+        }
+        spdSegs.add(new Seg(" · ", cFaint));
+        spdSegs.add(new Seg("最高 ", cDim));
+        if (Float.isNaN(maxV)) {
+            spdSegs.add(new Seg("--", cFaint));
+        } else {
+            int mv = Math.round(maxV);
+            spdSegs.add(new Seg(String.format(Locale.US, "%d", mv), speedRangeColor(mv, cBlue, cGreen, cAmber, cRed)));
+            spdSegs.add(new Seg(" km/h", cDim));
+        }
+        textSegs(c, 474, 630, 16f, 332f, tfMed, spdSegs.toArray(new Seg[0]));
 
-        // 今日行程（跨重启保留，跨天清零）
-        text(c, String.format(Locale.US, "今日 %s · %.2f km", fmtDuration(st.todayDriveMs), st.todayDistanceKm),
-                474, 655, 16, cDim, tfMed, Paint.Align.LEFT);
+        // 今日行程（跨重启保留，跨天清零）：时长蓝、里程紫，与上方本次行程同色系
+        textSegs(c, 474, 655, 16f, 332f, tfMed,
+                new Seg("今日 ", cDim),
+                new Seg(fmtDuration(st.todayDriveMs), cClock),
+                new Seg(" · ", cFaint),
+                new Seg(String.format(Locale.US, "%.2f", st.todayDistanceKm), cViolet),
+                new Seg(" km", cDim));
 
         text(c, "长按此区域 1.2 秒 · 清零行程", 640, 681, 13, cFaint, tfMed, Paint.Align.CENTER);
+    }
+
+    private static int speedRangeColor(int v, int blue, int green, int amber, int red) {
+        return v <= 50 ? blue : v <= 100 ? green : v <= 125 ? amber : red;
     }
 
     // ======================= 方位角 + 位置卡（左列，占 1/3 版面） =======================
 
     private void drawCompassPosCard(Canvas c, long now, float dt) {
         card(c, R_COMPASS, col(N_CARD, D_CARD), col(N_STROKE, D_STROKE));
-        int cText = col(N_TEXT, D_TEXT), cDim = col(N_DIM, D_DIM), cFaint = col(N_FAINT, D_FAINT);
+        int cDim = col(N_DIM, D_DIM), cFaint = col(N_FAINT, D_FAINT);
         int cAccent = col(N_ACCENT, D_ACCENT), cRed = col(N_RED, D_RED);
-        int cPanel = col(N_PANEL, D_PANEL);
         int cGreen = col(N_GREEN, D_GREEN), cAmber = col(N_AMBER, D_AMBER);
-        // 罗盘高对比主题：夜间橙 / 日间深蓝；盘底更深（夜）/ 更冷（日）与卡片拉开层次
-        int cCompass = col(N_COMPASS, D_COMPASS), cDial = col(N_COMPASS_BG, D_COMPASS_BG);
+        // 罗盘主题：夜间香槟琥珀金 / 日间深蓝
+        int cCompass = col(N_COMPASS, D_COMPASS);
+        int cCompassDeep = col(N_COMPASS_DEEP, D_COMPASS_DEEP);
+        int cDial = col(N_COMPASS_BG, D_COMPASS_BG);
+        int cCompassText = col(N_COMPASS_TEXT, D_COMPASS_TEXT);
+        int cCompassRed = col(N_COMPASS_RED, D_COMPASS_RED);
+        int cGpsSat = col(N_GPS_SAT, D_GPS_SAT), cGpsAlt = col(N_GPS_ALT, D_GPS_ALT), cGpsCoord = col(N_GPS_COORD, D_GPS_COORD);
 
         // ---------- 上半：方位角 ----------
         text(c, "方位角", 56, 150, 24, cDim, tfMed, Paint.Align.LEFT);
@@ -576,60 +707,74 @@ public class DashView extends View {
             animHeading = Float.NaN;
         }
 
-        // 当前方位名：放在罗盘正上方
+        // 当前方位名：罗盘正上方，不随盘面倾斜
         if (hasH) {
             text(c, dirName(st.heading), cx, 170f, 24, cCompass, tfBold, Paint.Align.CENTER);
         } else {
             text(c, "无法获取方向", cx, 170f, 18, cFaint, tfMed, Paint.Align.CENTER);
         }
 
-        // 表盘底 + 高对比双层外环（主环 3px 主题色，内衬细环半透明）
+        float spin = hasH ? -animHeading : 0f;
+        float cosT = (float) Math.cos(Math.toRadians(COMPASS_TILT));
+
+        // 投影：倾斜盘面投在卡片上的径向柔影（夜间黑 / 日间蓝灰）
+        c.save();
+        c.translate(cx, cy + 10f);
+        c.scale(1f, Math.max(0.05f, cosT));
+        p.setStyle(Paint.Style.FILL);
+        // 内圈 0.78R 内均匀半透明 → 到 1.16R 渐隐（与预览 radial 0.78R→1.16R 同曲线）
+        p.setShader(new RadialGradient(0f, 0f, R * 1.16f,
+                new int[]{col(0xA4000000, 0x4D1B3154), col(0xA4000000, 0x4D1B3154),
+                        col(0x85000000, 0x381B3154), 0x00000000},
+                new float[]{0f, 0.6724f, 0.8526f, 1f}, Shader.TileMode.CLAMP));
+        c.drawCircle(0f, 0f, R * 1.16f, p);
+        p.setShader(null);
+        c.restore();
+
+        // 盘面几何（盘沿厚度 / 盘底 / 外环 / 刻度 / 基准标）在倾斜平面内绕盘心水平轴前倾 30°
+        c.save();
+        c.concat(tiltMatrix(cx, cy, COMPASS_TILT, COMPASS_PERSP));
+
+        // 盘沿厚度：向下偏移 6px 的侧壁圆柱（倾斜后底部露出月牙形侧沿）+ 底缘细高光
+        float th = 6f;
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(new LinearGradient(0f, cy + R * 0.4f, 0f, cy + R + th,
+                col(N_COMPASS_WALL_TOP, D_COMPASS_WALL_TOP),
+                col(N_COMPASS_WALL_BOT, D_COMPASS_WALL_BOT), Shader.TileMode.CLAMP));
+        c.drawCircle(cx, cy + th, R, p);
+        p.setShader(null);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(1f);
+        p.setColor(col(alpha(N_COMPASS, 0.50f), alpha(D_COMPASS, 0.45f)));
+        c.drawCircle(cx, cy + th, R - 0.6f, p);
+
+        // 表盘底 + 高对比外环（主色→深色渐变）+ 内衬细环
         p.setStyle(Paint.Style.FILL);
         p.setColor(cDial);
         c.drawCircle(cx, cy, R, p);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeCap(Paint.Cap.BUTT);
         p.setStrokeWidth(3f);
-        p.setColor(cCompass);
+        p.setShader(new LinearGradient(cx - R, cy - R, cx + R, cy + R, cCompass, cCompassDeep, Shader.TileMode.CLAMP));
         c.drawCircle(cx, cy, R - 1.5f, p);
+        p.setShader(null);
         p.setStrokeWidth(1.2f);
-        p.setColor(alpha(cCompass, 0.45f));
+        p.setColor(alpha(cCompassDeep, 0.55f));
         c.drawCircle(cx, cy, R - 6.5f, p);
 
-        // 刻度随航向整体旋转，使当前朝向始终对准正上方；正四向刻度加长，与外圈方位字对应
-        float spin = hasH ? -animHeading : 0f;
+        // 刻度随航向整体旋转，使当前朝向始终对准正上方；主/中/次刻度分色
         for (int deg = 0; deg < 360; deg += 15) {
             boolean major = deg % 90 == 0, mid = deg % 45 == 0;
             float len = major ? 16f : mid ? 11f : 6f;
             p.setStrokeWidth(major ? 2.8f : mid ? 2.2f : 1.6f);
             p.setStrokeCap(Paint.Cap.BUTT);
-            p.setColor(major ? cCompass : alpha(cCompass, mid ? 0.85f : 0.55f));
+            p.setColor(major ? cCompass : mid ? alpha(cCompass, 0.85f) : alpha(cCompassDeep, 0.85f));
             c.save();
             c.rotate(spin + deg, cx, cy);
             c.drawLine(cx, cy - R + 9f, cx, cy - R + 9f + len, p);
             c.restore();
         }
         p.setStrokeCap(Paint.Cap.BUTT);
-
-        // 四向单字标注（北/东/南/西）放到罗盘外圈：随航向绕盘心旋转，文字始终水平正放不旋转
-        String[] labels = {"北", "东", "南", "西"};
-        float lr = 141f;
-        for (int i = 0; i < 4; i++) {
-            double a = Math.toRadians(spin + i * 90f);
-            float lx = cx + (float) (Math.sin(a) * lr);
-            float ly = cy - (float) (Math.cos(a) * lr);
-            text(c, labels[i], lx, ly + 7f, 22, i == 0 ? cRed : cCompass, tfBold, Paint.Align.CENTER);
-        }
-
-        // 四向对应度数（0°/90°/180°/270°）留在盘内：与外圈方位字同步绕盘心旋转，文字水平正放
-        String[] degLabels = {"0°", "90°", "180°", "270°"};
-        float dr = 80f;
-        for (int i = 0; i < 4; i++) {
-            double a = Math.toRadians(spin + i * 90f);
-            float lx = cx + (float) (Math.sin(a) * dr);
-            float ly = cy - (float) (Math.cos(a) * dr);
-            text(c, degLabels[i], lx, ly + 6f, 15, i == 0 ? cRed : cCompass, tfMono, Paint.Align.CENTER);
-        }
 
         // 顶部固定基准标（移到盘内）：当前朝向永远指向它
         path.reset();
@@ -640,10 +785,33 @@ public class DashView extends View {
         p.setStyle(Paint.Style.FILL);
         p.setColor(hasH ? cCompass : cFaint);
         c.drawPath(path, p);
+        c.restore();
 
-        // 中心数值（角度留在罗盘内）
-        String hStr = hasH ? String.format(Locale.US, "%03d°", Math.round(norm(animHeading)) % 360) : "--°";
-        text(c, hStr, cx, cy + 13f, 38, hasH ? cText : cFaint, tfMono, Paint.Align.CENTER);
+        // 外圈方位字（不倾斜，仅按盘面投影定位，文字始终水平正放）
+        String[] labels = {"北", "东", "南", "西"};
+        float lr = 146f;
+        for (int i = 0; i < 4; i++) {
+            double a = Math.toRadians(spin + i * 90f);
+            float dx = (float) (Math.sin(a) * lr), dy = -(float) (Math.cos(a) * lr);
+            float s = tiltScaleAt(dy, COMPASS_TILT, COMPASS_PERSP);
+            float lx = cx + dx * s, ly = cy + dy * cosT * s;
+            text(c, labels[i], lx, ly + 7f, 22, i == 0 ? cCompassRed : cCompass, tfBold, Paint.Align.CENTER);
+        }
+
+        // 盘内四向度数（0/90/180/270，不带 ° 单位；不倾斜，随盘面投影定位）
+        String[] degLabels = {"0", "90", "180", "270"};
+        float dr = 80f;
+        for (int i = 0; i < 4; i++) {
+            double a = Math.toRadians(spin + i * 90f);
+            float dx = (float) (Math.sin(a) * dr), dy = -(float) (Math.cos(a) * dr);
+            float s = tiltScaleAt(dy, COMPASS_TILT, COMPASS_PERSP);
+            float lx = cx + dx * s, ly = cy + dy * cosT * s;
+            text(c, degLabels[i], lx, ly + 6f, 15, i == 0 ? cCompassRed : cCompass, tfMono, Paint.Align.CENTER);
+        }
+
+        // 中心当前角度（三位整数，不带 °）
+        String hStr = hasH ? String.format(Locale.US, "%03d", Math.round(norm(animHeading)) % 360) : "--";
+        text(c, hStr, cx, cy + 13f, 38, hasH ? cCompassText : cFaint, tfMono, Paint.Align.CENTER);
 
         // ---------- 下半：GPS 分栏网格（方案 B：无内嵌底板，细线分格 2×1 数据格） ----------
         long fixAge = st.gpsTs > 0 ? now - st.gpsTs : -1;
@@ -654,14 +822,14 @@ public class DashView extends View {
 
         int cStroke = col(N_STROKE, D_STROKE);
 
-        // 顶部分隔线（替代内嵌底板边界）
+        // 顶部分隔线
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(1.5f);
         p.setColor(cStroke);
         c.drawLine(56, 496, 396, 496, p);
 
         // 标题行：GPS 定位 ｜ ● 状态
-        text(c, "GPS 定位", 56, 523, 16, cDim, tfMed, Paint.Align.LEFT);
+        text(c, "GPS 定位", 56, 523, 16, cAccent, tfMed, Paint.Align.LEFT);
         String status;
         int sc;
         if (!st.gpsEnabled) {
@@ -696,10 +864,10 @@ public class DashView extends View {
         p.setStyle(Paint.Style.FILL);
 
         // ---- 左格：卫星 ----
-        text(c, "卫星", 56, 560, 13, cFaint, tfMed, Paint.Align.LEFT);
+        text(c, "卫星", 56, 560, 13, cDim, tfMed, Paint.Align.LEFT);
         boolean hasGnss = st.gnssTs > 0 && st.gnssTotal > 0;
         String satV = hasGnss ? String.format(Locale.US, "%d/%d", st.gnssUsed, st.gnssTotal) : "--";
-        int satC = hasGnss && st.gnssUsed > 0 ? cText : cFaint;
+        int satC = hasGnss && st.gnssUsed > 0 ? cGpsSat : cFaint;
         text(c, satV, 56, 594, 30, satC, tfMono, Paint.Align.LEFT);
         float satW = measure(satV, 30f, tfMono);
 
@@ -737,13 +905,13 @@ public class DashView extends View {
         double altV = hasFix ? st.alt : st.lastAlt;
         boolean hasAlt = show && !Double.isNaN(altV);
         String alt = hasAlt ? String.format(Locale.US, "%.1f m", altV) : "--";
-        int vColor = hasFix ? cText : hasLast ? cDim : cFaint;
-        text(c, "海拔", 254, 560, 13, cFaint, tfMed, Paint.Align.LEFT);
-        text(c, alt, 254, 594, fitSize(alt, 142f, 30f, tfMono), vColor, tfMono, Paint.Align.LEFT);
+        int altColor = hasFix ? cGpsAlt : hasLast ? cDim : cFaint;
+        text(c, "海拔", 254, 560, 13, cDim, tfMed, Paint.Align.LEFT);
+        text(c, alt, 254, 594, fitSize(alt, 142f, 30f, tfMono), altColor, tfMono, Paint.Align.LEFT);
         if (hasGnss && st.gnssUsed > 0 && !Float.isNaN(st.gnssCn0)) {
-            text(c, String.format(Locale.US, "信号 %.0f dB", st.gnssCn0), 254, 615, 13, cDim, tfMed, Paint.Align.LEFT);
+            text(c, String.format(Locale.US, "信号 %.0f dB", st.gnssCn0), 254, 615, 13, cDim, tfMonoR, Paint.Align.LEFT);
         } else if (hasGnss) {
-            text(c, "信号 --", 254, 615, 13, cDim, tfMed, Paint.Align.LEFT);
+            text(c, "信号 --", 254, 615, 13, cDim, tfMonoR, Paint.Align.LEFT);
         }
 
         // ---- 底部：北纬 ｜ 东经 两栏并排 ----
@@ -751,39 +919,53 @@ public class DashView extends View {
         double lonV = hasFix ? st.lon : st.lastLon;
         String lat = show ? String.format(Locale.US, "%s %.2f°", latV >= 0 ? "北纬" : "南纬", Math.abs(latV)) : "--";
         String lon = show ? String.format(Locale.US, "%s %.2f°", lonV >= 0 ? "东经" : "西经", Math.abs(lonV)) : "--";
-        text(c, lat, 56, 666, fitSize(lat, 160f, 21f, tfMono), vColor, tfMono, Paint.Align.LEFT);
-        text(c, lon, 254, 666, fitSize(lon, 142f, 21f, tfMono), vColor, tfMono, Paint.Align.LEFT);
+        int vc = hasFix ? cGpsCoord : hasLast ? cDim : cFaint;
+        text(c, lat, 56, 666, fitSize(lat, 160f, 21f, tfMono), vc, tfMono, Paint.Align.LEFT);
+        text(c, lon, 254, 666, fitSize(lon, 142f, 21f, tfMono), vc, tfMono, Paint.Align.LEFT);
     }
 
     // ======================= 时钟卡（右列上） =======================
 
     private void drawClockCard(Canvas c, long now) {
         card(c, R_CLOCK, col(N_CARD, D_CARD), col(N_STROKE, D_STROKE));
-        int cText = col(N_TEXT, D_TEXT), cDim = col(N_DIM, D_DIM), cFaint = col(N_FAINT, D_FAINT);
+        int cDim = col(N_DIM, D_DIM), cFaint = col(N_FAINT, D_FAINT);
+        int cAccent = col(N_ACCENT, D_ACCENT);
+        int cClock = col(N_CLOCK, D_CLOCK), cViolet = col(N_VIOLET, D_VIOLET), cLunar = col(N_LUNAR, D_LUNAR);
 
-        text(c, "时间", 884, 144, 22, cDim, tfMed, Paint.Align.LEFT);
-        text(c, "本地时间", 1224, 142, 14, cFaint, tfMed, Paint.Align.RIGHT);
+        text(c, "时间", 884, 144, 22, cAccent, tfMed, Paint.Align.LEFT);
+        text(c, "本地时间", 1224, 142, 14, cDim, tfMed, Paint.Align.RIGHT);
 
         cal.setTimeInMillis(now);
-        String clock = String.format(Locale.US, "%02d:%02d:%02d",
-                cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), cal.get(Calendar.SECOND));
-        float sz = fitSize(clock, 340f, 58f, tfMono);
-        text(c, clock, 884, 222, sz, cText, tfMono, Paint.Align.LEFT);
+        // 时 / 分 / 秒三色（夜间冰蓝 / 紫 / 暖金；日间深蓝 / 紫 / 棕金），冒号次级灰
+        // 常规字重（400）让笔画较粗体瘦约 30%
+        textSegs(c, 884, 222, 58f, 340f, tfMonoR,
+                new Seg(String.format(Locale.US, "%02d", cal.get(Calendar.HOUR_OF_DAY)), cClock),
+                new Seg(":", cDim),
+                new Seg(String.format(Locale.US, "%02d", cal.get(Calendar.MINUTE)), cViolet),
+                new Seg(":", cDim),
+                new Seg(String.format(Locale.US, "%02d", cal.get(Calendar.SECOND)), cLunar));
 
-        String date = String.format(Locale.US, "%04d-%02d-%02d  %s",
-                cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH),
-                WEEK[cal.get(Calendar.DAY_OF_WEEK) - 1]);
+        // 日期灰、星期紫、农历金（超宽自动等比缩字号）
+        String datePart = String.format(Locale.US, "%04d-%02d-%02d",
+                cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH));
+        String week = WEEK[cal.get(Calendar.DAY_OF_WEEK) - 1];
         String lunar = Lunar.dayText(now);
-        if (!lunar.isEmpty()) date = date + " · " + lunar;
-        float dateSize = fitSize(date, 340f, 19f, tfMed);
-        text(c, date, 884, 270, dateSize, cDim, tfMed, Paint.Align.LEFT);
+        java.util.ArrayList<Seg> segs = new java.util.ArrayList<>();
+        segs.add(new Seg(datePart, cDim));
+        segs.add(new Seg("  ", cDim));
+        segs.add(new Seg(week, cViolet));
+        if (!lunar.isEmpty()) {
+            segs.add(new Seg(" · ", cFaint));
+            segs.add(new Seg(lunar, cLunar));
+        }
+        textSegs(c, 884, 270, 19f, 340f, tfMed, segs.toArray(new Seg[0]));
     }
 
     // ======================= 今日实况卡（右列下，时间模块下方） =======================
 
     private void drawWeatherCard(Canvas c, long now) {
         card(c, R_WEATHER, col(N_CARD, D_CARD), col(N_STROKE, D_STROKE));
-        int cText = col(N_TEXT, D_TEXT), cDim = col(N_DIM, D_DIM), cFaint = col(N_FAINT, D_FAINT);
+        int cDim = col(N_DIM, D_DIM), cFaint = col(N_FAINT, D_FAINT);
         int cGreen = col(N_GREEN, D_GREEN), cAmber = col(N_AMBER, D_AMBER), cAccent = col(N_ACCENT, D_ACCENT);
 
         boolean ok = st.weatherOk && st.weatherTs > 0 && !Float.isNaN(st.weatherTemp);
@@ -792,7 +974,7 @@ public class DashView extends View {
         String place = st.weatherPlace == null ? "" : st.weatherPlace.trim();
         String wTitle = place.isEmpty() ? "天气实况" : place + " 天气实况";
         float wSize = fitSize(wTitle, 230f, 22f, tfMed);
-        text(c, wTitle, 884, 358, wSize, cDim, tfMed, Paint.Align.LEFT);
+        text(c, wTitle, 884, 358, wSize, cAccent, tfMed, Paint.Align.LEFT);
 
         String status;
         int sc;
@@ -815,11 +997,12 @@ public class DashView extends View {
         }
         text(c, status, 1224, 356, 14, sc, tfMed, Paint.Align.RIGHT);
 
-        // 天气图标
+        // 天气图标（与主题同色系）
         drawWeatherIcon(c, 916f, 424f, ok ? st.weatherCode : -1,
                 cAmber, cAccent, cDim, cFaint);
 
-        // 天气现象（晴/多云…）放大；主温度数字 72px，单位 °C 缩为其 2/3，宽度不够时整体等比缩小避免与现象文字相撞
+        // 天气现象（晴/多云…）放大并按类型着色；主温度数字 72px 按冷暖着色，
+        // 单位 °C 缩为其 2/3；宽度不够时整体等比缩小避免与现象文字相撞
         String cond = ok ? WeatherTracker.codeName(st.weatherCode) : "无实况数据";
         float condSize = fitSize(cond, 140f, 34f, tfBold);
         float condW = measure(cond, condSize, tfBold);
@@ -835,15 +1018,19 @@ public class DashView extends View {
             numW = measure(tempNum, tempSize, tfLight);
             unitW = measure(tempUnit, tempSize * unitRatio, tfLight);
         }
-        int tempColor = ok ? cText : cFaint;
+        int tempColor = ok ? tempTone(st.weatherTemp) : cFaint;
         text(c, tempNum, 962, 452, tempSize, tempColor, tfLight, Paint.Align.LEFT);
         text(c, tempUnit, 962 + numW + 2f, 452, tempSize * unitRatio, tempColor, tfLight, Paint.Align.LEFT);
 
-        // 体感
-        String feels = ok && !Float.isNaN(st.weatherFeels)
-                ? String.format(Locale.US, "体感 %d°C", Math.round(st.weatherFeels)) : "体感 --";
-        text(c, cond, 1224, 428, condSize, ok ? cText : cFaint, tfBold, Paint.Align.RIGHT);
-        text(c, feels, 1224, 458, 16, cDim, tfMed, Paint.Align.RIGHT);
+        text(c, cond, 1224, 428, condSize, ok ? condTone(st.weatherCode) : cFaint, tfBold, Paint.Align.RIGHT);
+        // 体感：标签灰 + 数值按冷暖着色（右对齐分段）
+        if (ok && !Float.isNaN(st.weatherFeels)) {
+            textRightSegs(c, 1224, 458, 16f, tfMed,
+                    new Seg("体感 ", cDim),
+                    new Seg(String.format(Locale.US, "%d°C", Math.round(st.weatherFeels)), tempTone(st.weatherFeels)));
+        } else {
+            text(c, "体感 --", 1224, 458, 16, cDim, tfMed, Paint.Align.RIGHT);
+        }
 
         // 分隔线
         p.setStyle(Paint.Style.STROKE);
@@ -852,30 +1039,58 @@ public class DashView extends View {
         c.drawLine(884, 482, 1224, 482, p);
         p.setStyle(Paint.Style.FILL);
 
-        // 今日最高 / 最低（降水概率只在下方网格显示一次，不再重复）
+        // 今日最高（暖金）/ 最低（冷蓝）：分段着色；降水概率只在下方网格显示一次
         boolean hasRange = ok && !Float.isNaN(st.weatherMax) && !Float.isNaN(st.weatherMin);
-        String range = hasRange
-                ? String.format(Locale.US, "今日 最高 %d°C · 最低 %d°C", Math.round(st.weatherMax), Math.round(st.weatherMin))
-                : "今日 最高 --°C · 最低 --°C";
-        text(c, range, 884, 516, 17, hasRange ? cText : cFaint, tfMed, Paint.Align.LEFT);
-        boolean hasPop = ok && st.weatherPrecip >= 0;
+        String hiStr = hasRange
+                ? String.format(Locale.US, "最高 %d°C", Math.round(st.weatherMax)) : "最高 --°C";
+        String loStr = hasRange
+                ? String.format(Locale.US, "最低 %d°C", Math.round(st.weatherMin)) : "最低 --°C";
+        textSegs(c, 884, 516, 17f, 340f, tfMed,
+                new Seg("今日 ", cDim),
+                new Seg(hiStr, hasRange ? col(N_TEMP_WARM, D_TEMP_WARM) : cFaint),
+                new Seg(" · ", cFaint),
+                new Seg(loStr, hasRange ? col(N_TEMP_COLD, D_TEMP_COLD) : cFaint));
 
-        // 详情 2×2
-        String hum = ok && st.weatherHum >= 0 ? (st.weatherHum + "%") : "--";
+        // 详情 2×2：数值各自点缀色（湿度蓝 / 风绿 / 云量紫 / 降水青），标签次级灰
+        boolean hasHum = ok && st.weatherHum >= 0;
+        String hum = hasHum ? (st.weatherHum + "%") : "--";
+        boolean hasWind = ok && !Float.isNaN(st.weatherWindDeg) && !Float.isNaN(st.weatherWindKmh);
         String wind;
-        if (ok && !Float.isNaN(st.weatherWindDeg) && !Float.isNaN(st.weatherWindKmh)) {
+        if (hasWind) {
             wind = WeatherTracker.windName(st.weatherWindDeg) + " " + WeatherTracker.windLevel(st.weatherWindKmh) + " 级";
         } else {
             wind = "--";
         }
-        String cloud = ok && st.weatherCloud >= 0 ? (st.weatherCloud + "%") : "--";
+        boolean hasCloud = ok && st.weatherCloud >= 0;
+        String cloud = hasCloud ? (st.weatherCloud + "%") : "--";
+        boolean hasPop = ok && st.weatherPrecip >= 0;
         String popV = hasPop ? (st.weatherPrecip + "%") : "--";
-        int vc = ok ? cText : cFaint;
 
-        weatherCell(c, 884, 558, "湿度", hum, 30, vc, cFaint, tfMono, 162f);
-        weatherCell(c, 1060, 558, "风", wind, 26, vc, cFaint, tfMed, 164f);
-        weatherCell(c, 884, 622, "云量", cloud, 30, vc, cFaint, tfMono, 162f);
-        weatherCell(c, 1060, 622, "降水概率", popV, 30, vc, cFaint, tfMono, 164f);
+        weatherCell(c, 884, 558, "湿度", hum, 30, hasHum ? col(N_WX_HUM, D_WX_HUM) : cFaint, cDim, tfMono, 162f);
+        weatherCell(c, 1060, 558, "风", wind, 26, hasWind ? col(N_WX_WIND, D_WX_WIND) : cFaint, cDim, tfMed, 164f);
+        weatherCell(c, 884, 622, "云量", cloud, 30, hasCloud ? col(N_WX_CLOUD, D_WX_CLOUD) : cFaint, cDim, tfMono, 162f);
+        weatherCell(c, 1060, 622, "降水概率", popV, 30, hasPop ? col(N_WX_PRECIP, D_WX_PRECIP) : cFaint, cDim, tfMono, 164f);
+    }
+
+    /** 主温度按冷暖着色：冰蓝→冷蓝→青→暖金→橙→红 */
+    private int tempTone(float t) {
+        if (Float.isNaN(t)) return col(N_FAINT, D_FAINT);
+        if (t < 0f) return col(N_TEMP_ICE, D_TEMP_ICE);
+        if (t < 10f) return col(N_TEMP_COLD, D_TEMP_COLD);
+        if (t < 20f) return col(N_TEMP_COOL, D_TEMP_COOL);
+        if (t < 30f) return col(N_TEMP_WARM, D_TEMP_WARM);
+        if (t < 35f) return col(N_TEMP_HOT, D_TEMP_HOT);
+        return col(N_TEMP_RED, D_TEMP_RED);
+    }
+
+    /** 天气现象按类型着色：晴暖金、云蓝灰、雨蓝、雪冰青、雷暴紫 */
+    private int condTone(int code) {
+        if (code < 0) return col(N_FAINT, D_FAINT);
+        if (code == 0 || code == 1) return col(N_COND_SUN, D_COND_SUN);
+        if (code == 2 || code == 3 || code == 45 || code == 48) return col(N_COND_CLOUD, D_COND_CLOUD);
+        if ((code >= 71 && code <= 77) || code == 85 || code == 86) return col(N_COND_SNOW, D_COND_SNOW);
+        if (code >= 95) return col(N_COND_STORM, D_COND_STORM);
+        return col(N_COND_RAIN, D_COND_RAIN);
     }
 
     private void weatherCell(Canvas c, float x, float y, String label, String value, float valueSize,

@@ -8,17 +8,34 @@
 <style>
   html,body{margin:0;height:100%;background:#05080b;overflow:hidden}
   #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+  #stage{position:relative}
   canvas{display:block}
+  #tiltCv,#speedCv,#topCv{position:absolute;left:0;top:0;pointer-events:none}
   #tips{position:fixed;right:12px;bottom:10px;color:#7f8fa3;font:12px/1.4 "Noto Sans CJK SC",sans-serif;opacity:.8;user-select:none}
 </style>
 </head>
 <body>
-<div id="wrap"><canvas id="cv" width="1280" height="720"></canvas></div>
+<div id="wrap"><div id="stage"><canvas id="cv" width="1280" height="720"></canvas><canvas id="tiltCv" width="1280" height="720"></canvas><canvas id="speedCv" width="1280" height="720"></canvas><canvas id="topCv" width="1280" height="720"></canvas></div></div>
 <div id="tips">点击画面切换 日间 / 夜间 · 与 APK 内 DashView 使用同一套 1280×720 坐标</div>
 <script>
 const cv = document.getElementById('cv');
-const ctx = cv.getContext('2d');
+const mainCtx = cv.getContext('2d');
+let ctx = mainCtx;
+const tiltCv = document.getElementById('tiltCv');
+const tiltCtx = tiltCv.getContext('2d');
+const speedCv = document.getElementById('speedCv');
+const speedCtx = speedCv.getContext('2d');
+const topCv = document.getElementById('topCv');
+const topCtx = topCv.getContext('2d');
 const qs = new URLSearchParams(location.search);
+// 罗盘 3D 倾斜预览：?tilt=30（默认 30°，上沿后仰）；?tilt=-30 反向（上沿前倾）；?tilt=0 关闭；?persp=760 调透视强度
+const TILT = qs.get('tilt') !== null ? parseFloat(qs.get('tilt')) : 30;
+const TILT_PERSP = qs.get('persp') ? parseFloat(qs.get('persp')) : 760;
+const TILT_CX = 226, TILT_CY = 337;
+// 速度显示 3D 前倾：与罗盘同为上沿后仰/下沿靠近，贴合车道透视（?stilt=30 默认，?stilt=0 关闭，?spersp=760 调透视）
+const SPEED_TILT = qs.get('stilt') !== null ? parseFloat(qs.get('stilt')) : 30;
+const SPEED_PERSP = qs.get('spersp') ? parseFloat(qs.get('spersp')) : 760;
+const SPEED_TILT_CX = 640, SPEED_TILT_CY = 362;
 if (qs.get('clean') === '1') document.getElementById('tips').style.display = 'none';
 
 // ---- 调色（与 DashView.java 一致）----
@@ -26,19 +43,35 @@ const DAY = {
   bg:'#E9EEF4', card:'#FFFFFF', stroke:'#D3DCE7', panel:'#F1F5F9',
   text:'#0E1B2A', dim:'#56677A', faint:'#93A2B3',
   accent:'#0885A8', green:'#128C5E', amber:'#B46A00', red:'#D1453B', speed:'#0E1B2A', speedBlue:'#1D6FD0',
-  compass:'#0B4E96', compassBg:'#E9F1FA',
+  compass:'#0B4E96', compassDeep:'#083C75', compassBg:'#E9F1FA',
+  compassText:'#0E1B2A', compassRed:'#D1453B', compassWallTop:'#0E4D90', compassWallBot:'#072E58',
+  // 时间/天气/GPS 模块点缀色（日间：白底上用深饱和色）
+  clock:'#0B4E96', violet:'#5B45C4', lunar:'#B46A00',
+  tempIce:'#0E7FA8', tempCold:'#1D6FD0', tempCool:'#0885A8', tempWarm:'#B46A00', tempHot:'#C2540A', tempRed:'#D1453B',
+  condSun:'#B46A00', condCloud:'#355C9C', condRain:'#1D6FD0', condSnow:'#0E7FA8', condStorm:'#5B45C4',
+  wxHum:'#1D6FD0', wxWind:'#128C5E', wxCloud:'#5B45C4', wxPrecip:'#0885A8',
+  gpsSat:'#0885A8', gpsAlt:'#128C5E', gpsCoord:'#2D4F9E',
   roadTop:'#F2F6FB', roadBot:'#E2ECF6', roadEdge:'#BCD0E5', roadDash:'#FFFFFF'
 };
 const NIGHT = {
   bg:'#0E1217', card:'#171D25', stroke:'#26313D', panel:'#11171E',
   text:'#E9EFF6', dim:'#8494A6', faint:'#4E5D6E',
   accent:'#5FD4F0', green:'#5BE49B', amber:'#FFB454', red:'#FF6B6B', speed:'#F3F7FB', speedBlue:'#62B6FF',
-  compass:'#FF9A2E', compassBg:'#0A0F15',
+  // 夜间罗盘推荐配色「香槟琥珀金」：暖金主色 #F3C06A → 深铜 #C98A35，墨蓝黑盘底 #0B1017，
+  // 暖象牙读数 #FFF0D2，指北珊瑚红 #FF7A6B，侧壁古铜 #8A5A22→#3D260D（低蓝光、低眩光，适合夜间驾驶）
+  compass:'#F3C06A', compassDeep:'#C98A35', compassBg:'#0B1017',
+  compassText:'#FFF0D2', compassRed:'#FF7A6B', compassWallTop:'#8A5A22', compassWallBot:'#3D260D',
+  // 时间/天气/GPS 模块点缀色（夜间：深底上用明亮柔和色）
+  clock:'#8FD8FF', violet:'#B9A6FF', lunar:'#FFC46B',
+  tempIce:'#A6E9FF', tempCold:'#7FC8FF', tempCool:'#5FD4F0', tempWarm:'#FFC46B', tempHot:'#FF9A5B', tempRed:'#FF6B6B',
+  condSun:'#FFC46B', condCloud:'#A9C8FF', condRain:'#6FB6FF', condSnow:'#9BE7FF', condStorm:'#C4A5FF',
+  wxHum:'#6FB6FF', wxWind:'#5BE49B', wxCloud:'#B9A6FF', wxPrecip:'#5FD4F0',
+  gpsSat:'#5FD4F0', gpsAlt:'#5BE49B', gpsCoord:'#9DB9FF',
   roadTop:'#121A23', roadBot:'#0A0F15', roadEdge:'#2B4A5E', roadDash:'#3E6A85'
 };
 
 const SANS = '"Noto Sans CJK SC","Noto Sans SC",sans-serif';
-const MONO = '"DejaVu Sans Mono","Noto Sans Mono CJK SC",monospace';
+const MONO = '"Noto Sans Mono CJK SC","Noto Sans CJK SC",sans-serif';
 
 let night = qs.get('mode') !== 'day';
 let now = new Date();
@@ -97,6 +130,15 @@ const PRESS = qs.get('press') ? parseFloat(qs.get('press')) : -1;
 const BANNER = qs.get('banner') === '1';
 const SAVER = qs.get('saver') === '1';
 
+// 夜间罗盘配色候选（?cp=current|amber|teal|ice 切换；仅夜间生效，便于对比选择）
+const CP_VARIANTS = {
+  current: { compass:'#FFAE58', compassDeep:'#C77A1E', compassBg:'#0A0F15', compassText:'#E9EFF6', compassRed:'#FF6B6B', compassWallTop:'#955618', compassWallBot:'#46280B' },
+  amber:   { compass:'#F3C06A', compassDeep:'#C98A35', compassBg:'#0B1017', compassText:'#FFF0D2', compassRed:'#FF7A6B', compassWallTop:'#8A5A22', compassWallBot:'#3D260D' },
+  teal:    { compass:'#66D8D0', compassDeep:'#1E8F8B', compassBg:'#081216', compassText:'#E6FFFA', compassRed:'#FF7A6B', compassWallTop:'#15545A', compassWallBot:'#08272B' },
+  ice:     { compass:'#8FCBFF', compassDeep:'#3F7BC4', compassBg:'#091120', compassText:'#EAF5FF', compassRed:'#FF7A6B', compassWallTop:'#194272', compassWallBot:'#0A2140' }
+};
+if (night && qs.get('cp') && CP_VARIANTS[qs.get('cp')]) Object.assign(NIGHT, CP_VARIANTS[qs.get('cp')]);
+
 const P = night ? NIGHT : DAY;
 
 function hexA(hex, a){
@@ -118,6 +160,35 @@ function measure(s, size, weight, mono){
 function fitSize(s, maxW, base, weight, mono){
   const w = measure(s, base, weight, mono);
   return w <= maxW ? base : base * maxW / w;
+}
+// 多色分段文字：整体按 maxW 等比缩放后逐段上色（左对齐）
+function textSegs(segs, x, y, size, maxW, weight, mono){
+  weight = weight || 500;
+  let total = 0;
+  for (const s of segs) total += measure(s.t, size, weight, mono);
+  if (maxW && total > maxW){
+    size *= maxW / total; total = 0;
+    for (const s of segs) total += measure(s.t, size, weight, mono);
+  }
+  let cx = x;
+  for (const s of segs){
+    if (!s.t) continue;
+    text(s.t, cx, y, size, s.c, weight, 'left', mono);
+    cx += measure(s.t, size, weight, mono);
+  }
+  return cx - x;
+}
+// 多色分段文字（右对齐）
+function textRightSegs(segs, rx, y, size, weight, mono){
+  weight = weight || 500;
+  let total = 0;
+  for (const s of segs) total += measure(s.t, size, weight, mono);
+  let cx = rx - total;
+  for (const s of segs){
+    if (!s.t) continue;
+    text(s.t, cx, y, size, s.c, weight, 'left', mono);
+    cx += measure(s.t, size, weight, mono);
+  }
 }
 function card(r, fillC, strokeC){
   ctx.fillStyle = fillC;
@@ -205,37 +276,62 @@ function drawSpeedCard(){
   }
   text(srcTag, 808, 156, 17, srcColor, 500, 'right');
 
-  const spdSize = have ? fitSize(spd, 330, 200, 300) : 150;
+  // 速度数字字号较原 200 缩小 30%（200 → 140；无数据占位按同比例 150 → 105）
+  const spdSize = have ? fitSize(spd, 330, 140, 300) : 105;
   // 车速区间色：0–50 蓝、51–100 绿、101–125 橙、126+ 红（按显示整数）
   const shownSpd = have ? Math.round(SAMPLE.carSpeed) : -1;
   const rangeColor = shownSpd <= 50 ? P.speedBlue : shownSpd <= 100 ? P.green : shownSpd <= 125 ? P.amber : P.red;
-  text(spd, 640, 414, spdSize, have ? (fresh ? rangeColor : hexA(rangeColor, .55)) : P.faint, 300, 'center');
-  text('km/h', 640, 458, 30, P.dim, 500, 'center');
-  text(ageStr, 640, 494, 18, P.faint, 400, 'center', true);
+  const drawSpeedReadout = () => {
+    text(spd, 640, 414, spdSize, have ? (fresh ? rangeColor : hexA(rangeColor, .55)) : P.faint, 300, 'center');
+    text('km/h', 640, 458, 30, P.dim, 500, 'center');
+    text(ageStr, 640, 494, 18, P.faint, 400, 'center', true);
+  };
+  if (SPEED_TILT){
+    // 数字/km/h/时龄绘制到独立 speedCv，由 CSS 3D 绕 (640,362) 向前倾斜，和 3D 车道同一消失方向
+    const keep = ctx;
+    ctx = speedCtx;
+    drawSpeedReadout();
+    ctx = keep;
+  } else {
+    drawSpeedReadout();
+  }
 
   ctx.strokeStyle = P.stroke; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(474, 516); ctx.lineTo(808, 516); ctx.stroke();
 
-  // 本次行程：行驶时间 / 里程
+  // 本次行程：行驶时间（蓝，与时钟同色系）/ 里程（紫）；标签灰、单位次级灰
   text('行驶时间', 474, 548, 18, P.dim, 500, 'left');
   const tStr = fmtDuration(SAMPLE.driveMs);
   const tSize = fitSize(tStr, 168, 34, 700, true);
-  text(tStr, 474, 596, tSize, P.text, 700, 'left', true);
+  text(tStr, 474, 596, tSize, P.clock, 700, 'left', true);
 
   text('行驶里程', 666, 548, 18, P.dim, 500, 'left');
   const dStr = SAMPLE.distKm.toFixed(2);
   const dSize = fitSize(dStr, 96, 34, 700, true);
-  text(dStr, 666, 596, dSize, P.text, 700, 'left', true);
+  text(dStr, 666, 596, dSize, P.violet, 700, 'left', true);
   const dw = measure(dStr, dSize, 700, true);
   text('km', 666 + dw + 6, 596, 18, P.dim, 500, 'left');
 
-  // 本次均速 / 最高车速
-  const avgStr = SAMPLE.driveMs >= 10000 ? Math.min(999, SAMPLE.distKm / (SAMPLE.driveMs / 3600000)).toFixed(0) + ' km/h' : '-- km/h';
-  const maxStr = SAMPLE.tripMax > 0.5 ? SAMPLE.tripMax.toFixed(0) + ' km/h' : '-- km/h';
-  text(`均速 ${avgStr} · 最高 ${maxStr}`, 474, 630, 16, P.dim, 500, 'left');
+  // 本次均速 / 最高车速：数字按车速区间色（蓝≤50 / 绿≤100 / 橙≤125 / 红>125），单位用 dim
+  const speedRangeColor = (v) => v <= 50 ? P.speedBlue : v <= 100 ? P.green : v <= 125 ? P.amber : P.red;
+  const avgV = SAMPLE.driveMs >= 10000 ? Math.min(999, SAMPLE.distKm / (SAMPLE.driveMs / 3600000)) : NaN;
+  const maxV = SAMPLE.tripMax > 0.5 ? SAMPLE.tripMax : NaN;
+  const spdSegs = [{ t: '均速 ', c: P.dim }];
+  if (isNaN(avgV)) spdSegs.push({ t: '--', c: P.faint });
+  else spdSegs.push({ t: avgV.toFixed(0), c: speedRangeColor(Math.round(avgV)) }, { t: ' km/h', c: P.dim });
+  spdSegs.push({ t: ' · ', c: P.faint }, { t: '最高 ', c: P.dim });
+  if (isNaN(maxV)) spdSegs.push({ t: '--', c: P.faint });
+  else spdSegs.push({ t: maxV.toFixed(0), c: speedRangeColor(Math.round(maxV)) }, { t: ' km/h', c: P.dim });
+  textSegs(spdSegs, 474, 630, 16, 332, 500, false);
 
-  // 今日行程（跨重启保留，跨天清零）
-  text(`今日 ${fmtDuration(SAMPLE.todayDriveMs)} · ${SAMPLE.todayDistKm.toFixed(2)} km`, 474, 655, 16, P.dim, 500, 'left');
+  // 今日行程（跨重启保留，跨天清零）：时长蓝、里程紫，与上方本次行程同色系
+  textSegs([
+    { t: '今日 ', c: P.dim },
+    { t: fmtDuration(SAMPLE.todayDriveMs), c: P.clock },
+    { t: ' · ', c: P.faint },
+    { t: SAMPLE.todayDistKm.toFixed(2), c: P.violet },
+    { t: ' km', c: P.dim }
+  ], 474, 655, 16, 332, 500, false);
 
   text('长按此区域 1.2 秒 · 清零行程', 640, 681, 13, P.faint, 500, 'center');
 }
@@ -245,6 +341,100 @@ const DIRS = ['北','东北','东','东南','南','西南','西','西北'];
 function dirName(d){
   const n = ((d % 360) + 360) % 360;
   return DIRS[Math.round(n / 45) & 7];
+}
+// 倾斜投影：与 CSS perspective(d) rotateX(θ) 同一套透视，供不倾斜的文字层定位
+function tiltPoint(dx, dy){
+  if (!TILT) return [dx, dy];
+  const rad = TILT * Math.PI / 180;
+  const z = dy * Math.sin(rad);
+  const p = TILT_PERSP / (TILT_PERSP - z);
+  return [dx * p, dy * Math.cos(rad) * p];
+}
+// 罗盘投影（画在底层卡片上，位于倾斜表盘下方）
+function drawCompassShadow(cx, cy, R){
+  const cosT = Math.abs(Math.cos(TILT * Math.PI / 180)) || 1;
+  ctx.save();
+  ctx.translate(cx, cy + 10);
+  ctx.scale(1, cosT);
+  const r0 = R * 0.78, r1 = R * 1.16;
+  const g = ctx.createRadialGradient(0, 0, r0, 0, 0, r1);
+  const c = night ? '0,0,0' : '27,49,84';
+  g.addColorStop(0, `rgba(${c},${night ? 0.64 : 0.30})`);
+  g.addColorStop(0.55, `rgba(${c},${night ? 0.52 : 0.22})`);
+  g.addColorStop(1, `rgba(${c},0)`);
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(0, 0, r1, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+// 罗盘表盘本体（不含文字）：可画在主画布，也可画到倾斜图层；倾斜时先画盘沿侧壁厚度再叠正面
+function drawCompassDial(cx, cy, R, hasH, h){
+  if (TILT){
+    // 盘沿厚度：向下偏移的侧壁圆柱（旋转后露出底沿月牙），底部细高光
+    const th = 6;
+    const rg = ctx.createLinearGradient(0, cy + R * 0.4, 0, cy + R + th);
+    rg.addColorStop(0, P.compassWallTop);
+    rg.addColorStop(1, P.compassWallBot);
+    ctx.fillStyle = rg;
+    ctx.beginPath(); ctx.arc(cx, cy + th, R, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = hexA(P.compass, night ? .50 : .45); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx, cy + th, R - 0.6, 0, Math.PI*2); ctx.stroke();
+  }
+
+  // 表盘底 + 高对比双层外环（主环 3px 主色→深色渐变增金属层次，内衬细环半透明深色）
+  ctx.fillStyle = P.compassBg;
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI*2); ctx.fill();
+  const ringG = ctx.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
+  ringG.addColorStop(0, P.compass);
+  ringG.addColorStop(1, P.compassDeep);
+  ctx.strokeStyle = ringG; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(cx, cy, R - 1.5, 0, Math.PI*2); ctx.stroke();
+  ctx.strokeStyle = hexA(P.compassDeep, .55); ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(cx, cy, R - 6.5, 0, Math.PI*2); ctx.stroke();
+
+  // 表盘随航向整体旋转：当前朝向永远在正上方
+  const spin = hasH ? -h : 0;
+  for (let deg = 0; deg < 360; deg += 15){
+    const major = deg % 90 === 0, mid = deg % 45 === 0;
+    const len = major ? 16 : mid ? 11 : 6;
+    ctx.save();
+    ctx.translate(cx, cy); ctx.rotate((spin + deg) * Math.PI / 180);
+    ctx.strokeStyle = major ? P.compass : mid ? hexA(P.compass, .85) : hexA(P.compassDeep, .85);
+    ctx.lineWidth = major ? 2.8 : mid ? 2.2 : 1.6;
+    ctx.lineCap = 'butt';
+    ctx.beginPath(); ctx.moveTo(0, -R + 9); ctx.lineTo(0, -R + 9 + len); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.lineCap = 'butt';
+
+  // 顶部固定基准标（移到盘内）：当前朝向永远指向它
+  ctx.fillStyle = hasH ? P.compass : P.faint;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - R + 9); ctx.lineTo(cx - 9, cy - R + 25); ctx.lineTo(cx + 9, cy - R + 25);
+  ctx.closePath(); ctx.fill();
+}
+// 罗盘文字层（东南西北、四向度数、中央角度）：不随盘面透视倾斜，只按投影后的位置摆放
+function drawCompassLabels(cx, cy, R, hasH, h){
+  const spin = hasH ? -h : 0;
+  // 四向单字标注放到罗盘外圈：随航向绕盘心旋转，文字本身始终水平正放
+  const DIR_LABELS = ['北', '东', '南', '西'];
+  const lr = TILT ? 146 : 141;   // 倾斜 + 盘沿厚度后下沿外扩，外圈字略外移避免压住底沿
+  for (let i = 0; i < 4; i++){
+    const a = (spin + i * 90) * Math.PI / 180;
+    const [px, py] = tiltPoint(Math.sin(a) * lr, -Math.cos(a) * lr);
+    text(DIR_LABELS[i], cx + px, cy + py + 7, 22, i === 0 ? P.compassRed : P.compass, 700, 'center');
+  }
+
+  // 四向对应度数（0/90/180/270）留在盘内：与外圈方位字同步绕盘心旋转，文字水平正放（不带 ° 单位）
+  const DEG_LABELS = ['0', '90', '180', '270'];
+  const dr = 80;
+  for (let i = 0; i < 4; i++){
+    const a = (spin + i * 90) * Math.PI / 180;
+    const [px, py] = tiltPoint(Math.sin(a) * dr, -Math.cos(a) * dr);
+    text(DEG_LABELS[i], cx + px, cy + py + 6, 15, i === 0 ? P.compassRed : P.compass, 700, 'center', true);
+  }
+
+  const hStr = hasH ? String(Math.round(((h % 360) + 360) % 360) % 360).padStart(3, '0') : '--';
+  text(hStr, cx, cy + 13, 38, hasH ? P.compassText : P.faint, 700, 'center', true);
 }
 // ================= 方位角 + 位置卡（左列，占 1/3 版面） =================
 function drawCompassPosCard(){
@@ -264,55 +454,20 @@ function drawCompassPosCard(){
     text('无法获取方向', cx, 170, 18, P.faint, 500, 'center');
   }
 
-  // 表盘底 + 高对比双层外环（主环 3px 主题色，内衬细环半透明）
-  ctx.fillStyle = P.compassBg;
-  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI*2); ctx.fill();
-  ctx.strokeStyle = P.compass; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.arc(cx, cy, R - 1.5, 0, Math.PI*2); ctx.stroke();
-  ctx.strokeStyle = hexA(P.compass, .45); ctx.lineWidth = 1.2;
-  ctx.beginPath(); ctx.arc(cx, cy, R - 6.5, 0, Math.PI*2); ctx.stroke();
-
-  // 表盘随航向整体旋转：当前朝向永远在正上方
-  const spin = hasH ? -h : 0;
-  for (let deg = 0; deg < 360; deg += 15){
-    const major = deg % 90 === 0, mid = deg % 45 === 0;
-    const len = major ? 16 : mid ? 11 : 6;
-    ctx.save();
-    ctx.translate(cx, cy); ctx.rotate((spin + deg) * Math.PI / 180);
-    ctx.strokeStyle = major ? P.compass : hexA(P.compass, mid ? .85 : .55);
-    ctx.lineWidth = major ? 2.8 : mid ? 2.2 : 1.6;
-    ctx.lineCap = 'butt';
-    ctx.beginPath(); ctx.moveTo(0, -R + 9); ctx.lineTo(0, -R + 9 + len); ctx.stroke();
-    ctx.restore();
+  if (TILT){
+    // 投影画在底层；盘面几何绘制到倾斜图层（CSS 3D 绕盘心水平轴前倾）；文字绘制到顶层不倾斜、仅取投影后的位置
+    drawCompassShadow(cx, cy, R);
+    tiltCtx.clearRect(0, 0, 1280, 720);
+    const keep = ctx;
+    ctx = tiltCtx;
+    drawCompassDial(cx, cy, R, hasH, h);
+    ctx = topCtx;
+    drawCompassLabels(cx, cy, R, hasH, h);
+    ctx = keep;
+  } else {
+    drawCompassDial(cx, cy, R, hasH, h);
+    drawCompassLabels(cx, cy, R, hasH, h);
   }
-  ctx.lineCap = 'butt';
-
-  // 四向单字标注放到罗盘外圈：随航向绕盘心旋转，文字本身始终水平正放
-  const DIR_LABELS = ['北', '东', '南', '西'];
-  const lr = 141;
-  for (let i = 0; i < 4; i++){
-    const a = (spin + i * 90) * Math.PI / 180;
-    const lx = cx + Math.sin(a) * lr, ly = cy - Math.cos(a) * lr;
-    text(DIR_LABELS[i], lx, ly + 7, 22, i === 0 ? P.red : P.compass, 700, 'center');
-  }
-
-  // 四向对应度数（0°/90°/180°/270°）留在盘内：与外圈方位字同步绕盘心旋转，文字水平正放
-  const DEG_LABELS = ['0°', '90°', '180°', '270°'];
-  const dr = 80;
-  for (let i = 0; i < 4; i++){
-    const a = (spin + i * 90) * Math.PI / 180;
-    const lx = cx + Math.sin(a) * dr, ly = cy - Math.cos(a) * dr;
-    text(DEG_LABELS[i], lx, ly + 6, 15, i === 0 ? P.red : P.compass, 700, 'center', true);
-  }
-
-  // 顶部固定基准标（移到盘内）：当前朝向永远指向它
-  ctx.fillStyle = hasH ? P.compass : P.faint;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - R + 9); ctx.lineTo(cx - 9, cy - R + 25); ctx.lineTo(cx + 9, cy - R + 25);
-  ctx.closePath(); ctx.fill();
-
-  const hStr = hasH ? String(Math.round(((h % 360) + 360) % 360) % 360).padStart(3, '0') + '°' : '--°';
-  text(hStr, cx, cy + 13, 38, hasH ? P.text : P.faint, 700, 'center', true);
 
   // ---------- 下半：GPS 分栏网格（与 DashView 方案 B 一致：无底板，细线分格） ----------
   const hasFix = SAMPLE.gpsFix;
@@ -327,7 +482,7 @@ function drawCompassPosCard(){
   else if (hasFix){ status = `已定位 · ±${SAMPLE.acc}m`; sc = P.green; }
   else if (hasLast){ status = '上次位置 · 等待定位'; sc = P.amber; }
   else { status = '等待定位…'; sc = P.amber; }
-  text('GPS 定位', 56, 523, 16, P.dim, 500, 'left');
+  text('GPS 定位', 56, 523, 16, P.accent, 500, 'left');
   const stSize = fitSize(status, 210, 15, 500, false);
   const stW = measure(status, stSize, 500, false);
   text(status, 396, 523, stSize, sc, 500, 'right');
@@ -340,10 +495,10 @@ function drawCompassPosCard(){
   ctx.beginPath(); ctx.moveTo(56, 624); ctx.lineTo(396, 624); ctx.stroke();
 
   // 左格：卫星
-  text('卫星', 56, 560, 13, P.faint, 500, 'left');
+  text('卫星', 56, 560, 13, P.dim, 500, 'left');
   const hasGnss = SAMPLE.gnssTotal > 0 && !isNaN(SAMPLE.gnssUsed);
   const satV = hasGnss ? `${SAMPLE.gnssUsed}/${SAMPLE.gnssTotal}` : '--';
-  text(satV, 56, 594, 30, hasGnss && SAMPLE.gnssUsed > 0 ? P.text : P.faint, 700, 'left', true);
+  text(satV, 56, 594, 30, hasGnss && SAMPLE.gnssUsed > 0 ? P.gpsSat : P.faint, 700, 'left', true);
   const satW = measure(satV, 30, 700, true);
   let barLevel = 0;
   if (hasGnss && SAMPLE.gnssUsed > 0 && !isNaN(SAMPLE.gnssCn0)){
@@ -372,9 +527,10 @@ function drawCompassPosCard(){
   const altV = hasFix ? SAMPLE.alt : SAMPLE.lastAlt;
   const hasAlt = show && !isNaN(altV);
   const alt = hasAlt ? `${altV.toFixed(1)} m` : '--';
-  const vc = hasFix ? P.text : hasLast ? P.dim : P.faint;
-  text('海拔', 254, 560, 13, P.faint, 500, 'left');
-  text(alt, 254, 594, fitSize(alt, 142, 30, 700, true), vc, 700, 'left', true);
+  const altColor = hasFix ? P.gpsAlt : hasLast ? P.dim : P.faint;
+  const vc = hasFix ? P.gpsCoord : hasLast ? P.dim : P.faint;
+  text('海拔', 254, 560, 13, P.dim, 500, 'left');
+  text(alt, 254, 594, fitSize(alt, 142, 30, 700, true), altColor, 700, 'left', true);
   if (hasGnss && SAMPLE.gnssUsed > 0 && !isNaN(SAMPLE.gnssCn0)){
     text(`信号 ${Math.round(SAMPLE.gnssCn0)} dB`, 254, 615, 13, P.dim, 500, 'left', true);
   } else if (hasGnss){
@@ -462,17 +618,28 @@ function lunarDayText(dt){
 const WEEK = ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];
 function drawClockCard(){
   card([856,104,1252,300], P.card, P.stroke);
-  text('时间', 884, 144, 22, P.dim, 500, 'left');
-  text('本地时间', 1224, 142, 14, P.faint, 500, 'right');
+  text('时间', 884, 144, 22, P.accent, 500, 'left');
+  text('本地时间', 1224, 142, 14, P.dim, 500, 'right');
 
-  const clock = pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ':' + pad2(now.getSeconds());
-  const sz = fitSize(clock, 340, 58, 700, true);
-  text(clock, 884, 222, sz, P.text, 700, 'left', true);
+  // 时 / 分 / 秒三色区分（冰蓝 / 紫 / 暖金；日间对应深蓝 / 紫 / 棕金），冒号用次级灰
+  // 时钟数字字重 700 → 400（笔画约瘦 30%，字号/字体/三色不变）
+  textSegs([
+    { t: pad2(now.getHours()), c: P.clock },
+    { t: ':', c: P.dim },
+    { t: pad2(now.getMinutes()), c: P.violet },
+    { t: ':', c: P.dim },
+    { t: pad2(now.getSeconds()), c: P.lunar }
+  ], 884, 222, 58, 340, 400, true);
 
-  let date = `${now.getFullYear()}-${pad2(now.getMonth()+1)}-${pad2(now.getDate())}  ${WEEK[now.getDay()]}`;
+  // 日期灰、星期紫、农历暖金：一行三色区分信息层级
+  const segs = [
+    { t: `${now.getFullYear()}-${pad2(now.getMonth()+1)}-${pad2(now.getDate())}`, c: P.dim },
+    { t: '  ', c: P.dim },
+    { t: WEEK[now.getDay()], c: P.violet }
+  ];
   const lunar = lunarDayText(now);
-  if (lunar) date += ` · ${lunar}`;
-  text(date, 884, 270, fitSize(date, 340, 19, 500), P.dim, 500, 'left');
+  if (lunar) segs.push({ t: ' · ', c: P.faint }, { t: lunar, c: P.lunar });
+  textSegs(segs, 884, 270, 19, 340, 500, false);
 }
 
 // ================= 今日实况卡（右列下，时间模块下方） =================
@@ -489,6 +656,25 @@ function windLevel(kmh){
   if (isNaN(kmh) || kmh < 1) return 0;
   let b = Math.round(Math.pow((kmh / 3.6) / 0.836, 2 / 3));
   return Math.max(0, Math.min(12, b));
+}
+// 主温度按冷暖着色：冰蓝→冷蓝→青→暖金→橙→红
+function tempTone(t){
+  if (isNaN(t)) return P.faint;
+  if (t < 0) return P.tempIce;
+  if (t < 10) return P.tempCold;
+  if (t < 20) return P.tempCool;
+  if (t < 30) return P.tempWarm;
+  if (t < 35) return P.tempHot;
+  return P.tempRed;
+}
+// 天气现象按类型着色：晴暖金、云蓝灰、雨蓝、雪冰青、雷暴紫
+function condTone(code){
+  if (code < 0) return P.faint;
+  if (code === 0 || code === 1) return P.condSun;
+  if (code === 2 || code === 3 || code === 45 || code === 48) return P.condCloud;
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return P.condSnow;
+  if (code >= 95) return P.condStorm;
+  return P.condRain;
 }
 function weatherIconType(code){
   if (code < 0) return 0;
@@ -572,7 +758,7 @@ function drawWeatherIcon(cx, cy, code){
   }
 }
 function weatherCell(x, y, label, value, valueSize, vc, mono, maxW){
-  text(label, x, y, 16, P.faint, 500, 'left');
+  text(label, x, y, 16, P.dim, 500, 'left');
   text(value, x, y + 34, fitSize(value, maxW || 156, valueSize, mono ? 700 : 500), vc, mono ? 700 : 500, 'left', !!mono);
 }
 function drawWeatherCard(){
@@ -580,7 +766,7 @@ function drawWeatherCard(){
   const ok = SAMPLE.weatherOk;
   const place = (SAMPLE.weatherPlace || '').trim();
   const wTitle = place ? `${place} 天气实况` : '天气实况';
-  text(wTitle, 884, 358, fitSize(wTitle, 230, 22, 500), P.dim, 500, 'left');
+  text(wTitle, 884, 358, fitSize(wTitle, 230, 22, 500), P.accent, 500, 'left');
   let status, sc;
   const wxHasPos = SAMPLE.gpsFix || (!isNaN(SAMPLE.lastLat) && !isNaN(SAMPLE.lastLon));
   if (ok){ status = '更新于 ' + SAMPLE.weatherTime; sc = P.green; }
@@ -606,28 +792,39 @@ function drawWeatherCard(){
     numW = measure(tempNum, tempSize, 300);
     unitW = measure(tempUnit, tempSize * unitRatio, 300);
   }
-  const tempColor = ok ? P.text : P.faint;
+  const tempColor = ok ? tempTone(SAMPLE.weatherTemp) : P.faint;
   text(tempNum, 962, 452, tempSize, tempColor, 300, 'left');
   text(tempUnit, 962 + numW + 2, 452, tempSize * unitRatio, tempColor, 300, 'left');
-  text(cond, 1224, 428, condSize, ok ? P.text : P.faint, 700, 'right');
-  const feels = ok && !isNaN(SAMPLE.weatherFeels) ? `体感 ${Math.round(SAMPLE.weatherFeels)}°C` : '体感 --';
-  text(feels, 1224, 458, 16, P.dim, 500, 'right');
+  text(cond, 1224, 428, condSize, ok ? condTone(SAMPLE.weatherCode) : P.faint, 700, 'right');
+  if (ok && !isNaN(SAMPLE.weatherFeels)){
+    textRightSegs([
+      { t: '体感 ', c: P.dim },
+      { t: `${Math.round(SAMPLE.weatherFeels)}°C`, c: tempTone(SAMPLE.weatherFeels) }
+    ], 1224, 458, 16, 500, false);
+  } else {
+    text('体感 --', 1224, 458, 16, P.dim, 500, 'right');
+  }
 
   ctx.strokeStyle = P.stroke; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(884, 482); ctx.lineTo(1224, 482); ctx.stroke();
 
-  const range = ok ? `今日 最高 ${Math.round(SAMPLE.weatherMax)}°C · 最低 ${Math.round(SAMPLE.weatherMin)}°C` : '今日 最高 --°C · 最低 --°C';
-  text(range, 884, 516, 17, ok ? P.text : P.faint, 500, 'left');
+  const hiStr = ok ? `最高 ${Math.round(SAMPLE.weatherMax)}°C` : '最高 --°C';
+  const loStr = ok ? `最低 ${Math.round(SAMPLE.weatherMin)}°C` : '最低 --°C';
+  textSegs([
+    { t: '今日 ', c: P.dim },
+    { t: hiStr, c: ok ? P.tempWarm : P.faint },
+    { t: ' · ', c: P.faint },
+    { t: loStr, c: ok ? P.tempCold : P.faint }
+  ], 884, 516, 17, 340, 500, false);
 
-  const vc = ok ? P.text : P.faint;
   const hum = ok ? `${SAMPLE.weatherHum}%` : '--';
   const wind = ok ? `${windName(SAMPLE.weatherWindDeg)} ${windLevel(SAMPLE.weatherWindKmh)} 级` : '--';
   const cloud = ok ? `${SAMPLE.weatherCloud}%` : '--';
   const popV = ok ? `${SAMPLE.weatherPrecip}%` : '--';
-  weatherCell(884, 558, '湿度', hum, 30, vc, true, 162);
-  weatherCell(1060, 558, '风', wind, 26, vc, false, 164);
-  weatherCell(884, 622, '云量', cloud, 30, vc, true, 162);
-  weatherCell(1060, 622, '降水概率', popV, 30, vc, true, 164);
+  weatherCell(884, 558, '湿度', hum, 30, ok ? P.wxHum : P.faint, true, 162);
+  weatherCell(1060, 558, '风', wind, 26, ok ? P.wxWind : P.faint, false, 164);
+  weatherCell(884, 622, '云量', cloud, 30, ok ? P.wxCloud : P.faint, true, 162);
+  weatherCell(1060, 622, '降水概率', popV, 30, ok ? P.wxPrecip : P.faint, true, 164);
 }
 
 // ================= 顶部状态栏 =================
@@ -779,10 +976,19 @@ function drawBreakDialog(){
 }
 
 function draw(){
+  tiltCtx.setTransform(1, 0, 0, 1, 0, 0);
+  tiltCtx.clearRect(0, 0, 1280, 720);
+  speedCtx.setTransform(1, 0, 0, 1, 0, 0);
+  speedCtx.clearRect(0, 0, 1280, 720);
+  topCtx.setTransform(1, 0, 0, 1, 0, 0);
+  topCtx.clearRect(0, 0, 1280, 720);
+  ctx = mainCtx;
   if (SAVER){
+    ctx = topCtx;
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, 1280, 720);
     drawSaver();
+    ctx = mainCtx;
     return;
   }
   ctx.fillStyle = P.bg;
@@ -792,16 +998,34 @@ function draw(){
   drawClockCard();
   drawWeatherCard();
   drawTopBar();
-  if (PRESS >= 0) drawPressRing(Math.min(1, PRESS));
-  if (BANNER) drawBanner();
-  if (SAMPLE.breakReminderHours > 0) drawBreakDialog();
+  if (PRESS >= 0 || BANNER || SAMPLE.breakReminderHours > 0){
+    ctx = topCtx;
+    if (PRESS >= 0) drawPressRing(Math.min(1, PRESS));
+    if (BANNER) drawBanner();
+    if (SAMPLE.breakReminderHours > 0) drawBreakDialog();
+    ctx = mainCtx;
+  }
 }
 
-// 自适应窗口缩放显示
+// 自适应窗口缩放显示（三个同尺寸画布叠放：底板 / 倾斜罗盘层 / 顶层弹窗层）
 function fitCanvas(){
   const s = Math.min(innerWidth / 1280, innerHeight / 720);
-  cv.style.width = (1280 * s) + 'px';
-  cv.style.height = (720 * s) + 'px';
+  for (const c of [cv, tiltCv, speedCv, topCv]){
+    c.style.width = (1280 * s) + 'px';
+    c.style.height = (720 * s) + 'px';
+  }
+  if (TILT){
+    tiltCv.style.transformOrigin = `${TILT_CX * s}px ${TILT_CY * s}px`;
+    tiltCv.style.transform = `perspective(${TILT_PERSP * s}px) rotateX(${TILT}deg)`;
+  } else {
+    tiltCv.style.transform = 'none';
+  }
+  if (SPEED_TILT){
+    speedCv.style.transformOrigin = `${SPEED_TILT_CX * s}px ${SPEED_TILT_CY * s}px`;
+    speedCv.style.transform = `perspective(${SPEED_PERSP * s}px) rotateX(${SPEED_TILT}deg)`;
+  } else {
+    speedCv.style.transform = 'none';
+  }
 }
 addEventListener('resize', fitCanvas);
 fitCanvas();
@@ -823,7 +1047,9 @@ cv.addEventListener('pointerdown', (e) => {
 if (!qs.get('mode')) {
   cv.addEventListener('click', () => {
     night = !night;
-    location.search = '?mode=' + (night ? 'night' : 'day');
+    const p = new URLSearchParams(location.search);
+    p.set('mode', night ? 'night' : 'day');
+    location.search = '?' + p.toString();
   });
 }
 </script>

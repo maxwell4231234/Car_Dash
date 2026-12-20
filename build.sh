@@ -52,10 +52,13 @@ echo "--- zipalign"
 
 echo "--- 签名"
 KS="$HOME/.android/debug.keystore"
+VERSION=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' AndroidManifest.xml | head -1)
+APK="CarDash-${VERSION}.apk"
 "$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android \
-  --ks-key-alias androiddebugkey --out CarDash.apk "$OUT/aligned.apk"
+  --ks-key-alias androiddebugkey --out "$APK" "$OUT/aligned.apk"
 
 echo
 echo "=== 成品 ==="
-ls -lh CarDash.apk
-"$BT/apksigner" verify --print-certs CarDash.apk | head -4
+ls -lh "$APK"
+"$BT/apksigner" verify --print-certs "$APK" | head -4
+echo "输出: $APK"
