@@ -66,7 +66,7 @@ public final class Config {
 
     // ---- 屏保 / 隐藏退出手势 ----
     /** 无车速且无触摸超过该时长 → 纯时钟屏保，点屏唤醒 */
-    public static final long SCREENSAVER_IDLE_MS = 5L * 60L * 1000L;
+    public static final long SCREENSAVER_IDLE_MS = 30L * 60L * 1000L;
     /** 左下角连点次数与窗口：达到即退回桌面 */
     public static final int EXIT_TAP_COUNT = 5;
     public static final long EXIT_TAP_WINDOW_MS = 2500L;
