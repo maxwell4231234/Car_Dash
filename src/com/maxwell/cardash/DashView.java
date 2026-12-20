@@ -744,16 +744,20 @@ public class DashView extends View {
         drawWeatherIcon(c, 916f, 424f, ok ? st.weatherCode : -1,
                 cAmber, cAccent, cDim, cFaint);
 
-        // 当前温度
-        String tempStr = ok ? String.format(Locale.US, "%d°", Math.round(st.weatherTemp)) : "--°";
-        text(c, tempStr, 962, 452, 72, ok ? cText : cFaint, tfLight, Paint.Align.LEFT);
-
-        // 天气现象 / 体感
+        // 天气现象（晴/多云…放大）；温度统一 °C，宽度不够时自动缩小避免与现象文字相撞
         String cond = ok ? WeatherTracker.codeName(st.weatherCode) : "无实况数据";
-        text(c, cond, 1224, 424, 24, ok ? cText : cFaint, tfBold, Paint.Align.RIGHT);
+        float condSize = fitSize(cond, 140f, 34f, tfBold);
+        float condW = measure(cond, condSize, tfBold);
+        String tempStr = ok ? String.format(Locale.US, "%d°C", Math.round(st.weatherTemp)) : "--°C";
+        float tempW = Math.max(80f, 1224f - 14f - condW - 962f);
+        float tempSize = fitSize(tempStr, tempW, 72f, tfLight);
+        text(c, tempStr, 962, 452, tempSize, ok ? cText : cFaint, tfLight, Paint.Align.LEFT);
+
+        // 体感
         String feels = ok && !Float.isNaN(st.weatherFeels)
-                ? String.format(Locale.US, "体感 %d°", Math.round(st.weatherFeels)) : "体感 --";
-        text(c, feels, 1224, 452, 15, cDim, tfMed, Paint.Align.RIGHT);
+                ? String.format(Locale.US, "体感 %d°C", Math.round(st.weatherFeels)) : "体感 --";
+        text(c, cond, 1224, 428, condSize, ok ? cText : cFaint, tfBold, Paint.Align.RIGHT);
+        text(c, feels, 1224, 458, 16, cDim, tfMed, Paint.Align.RIGHT);
 
         // 分隔线
         p.setStyle(Paint.Style.STROKE);
@@ -762,15 +766,13 @@ public class DashView extends View {
         c.drawLine(884, 482, 1224, 482, p);
         p.setStyle(Paint.Style.FILL);
 
-        // 今日最高 / 最低 + 降水概率
+        // 今日最高 / 最低（降水概率只在下方网格显示一次，不再重复）
         boolean hasRange = ok && !Float.isNaN(st.weatherMax) && !Float.isNaN(st.weatherMin);
         String range = hasRange
-                ? String.format(Locale.US, "今日 最高 %d° · 最低 %d°", Math.round(st.weatherMax), Math.round(st.weatherMin))
-                : "今日 最高 --° · 最低 --°";
+                ? String.format(Locale.US, "今日 最高 %d°C · 最低 %d°C", Math.round(st.weatherMax), Math.round(st.weatherMin))
+                : "今日 最高 --°C · 最低 --°C";
         text(c, range, 884, 516, 17, hasRange ? cText : cFaint, tfMed, Paint.Align.LEFT);
         boolean hasPop = ok && st.weatherPrecip >= 0;
-        text(c, hasPop ? ("降水概率 " + st.weatherPrecip + "%") : "降水概率 --",
-                1224, 516, 15, hasPop ? cDim : cFaint, tfMed, Paint.Align.RIGHT);
 
         // 详情 2×2
         String hum = ok && st.weatherHum >= 0 ? (st.weatherHum + "%") : "--";
@@ -784,16 +786,17 @@ public class DashView extends View {
         String popV = hasPop ? (st.weatherPrecip + "%") : "--";
         int vc = ok ? cText : cFaint;
 
-        weatherCell(c, 884, 556, "湿度", hum, 24, vc, cFaint, tfMono);
-        weatherCell(c, 1060, 556, "风", wind, 20, vc, cFaint, tfMed);
-        weatherCell(c, 884, 618, "云量", cloud, 24, vc, cFaint, tfMono);
-        weatherCell(c, 1060, 618, "降水概率", popV, 24, vc, cFaint, tfMono);
+        weatherCell(c, 884, 558, "湿度", hum, 30, vc, cFaint, tfMono, 162f);
+        weatherCell(c, 1060, 558, "风", wind, 26, vc, cFaint, tfMed, 164f);
+        weatherCell(c, 884, 622, "云量", cloud, 30, vc, cFaint, tfMono, 162f);
+        weatherCell(c, 1060, 622, "降水概率", popV, 30, vc, cFaint, tfMono, 164f);
     }
 
     private void weatherCell(Canvas c, float x, float y, String label, String value, float valueSize,
-                             int valueColor, int labelColor, Typeface vf) {
-        text(c, label, x, y, 14, labelColor, tfMed, Paint.Align.LEFT);
-        text(c, value, x, y + 32f, valueSize, valueColor, vf, Paint.Align.LEFT);
+                             int valueColor, int labelColor, Typeface vf, float maxW) {
+        text(c, label, x, y, 16, labelColor, tfMed, Paint.Align.LEFT);
+        float vs = fitSize(value, maxW, valueSize, vf);
+        text(c, value, x, y + 34f, vs, valueColor, vf, Paint.Align.LEFT);
     }
 
     /** 扁平天气图标：无数据 / 晴 / 晴间多云 / 云 / 雾 / 雨 / 雪 / 雷 */

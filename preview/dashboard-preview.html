@@ -522,9 +522,9 @@ function drawWeatherIcon(cx, cy, code){
     ctx.closePath(); ctx.fill();
   }
 }
-function weatherCell(x, y, label, value, valueSize, vc, mono){
-  text(label, x, y, 14, P.faint, 500, 'left');
-  text(value, x, y + 32, valueSize, vc, mono ? 700 : 500, 'left', !!mono);
+function weatherCell(x, y, label, value, valueSize, vc, mono, maxW){
+  text(label, x, y, 16, P.faint, 500, 'left');
+  text(value, x, y + 34, fitSize(value, maxW || 156, valueSize, mono ? 700 : 500), vc, mono ? 700 : 500, 'left', !!mono);
 }
 function drawWeatherCard(){
   card([856,316,1252,692], P.card, P.stroke);
@@ -541,31 +541,32 @@ function drawWeatherCard(){
 
   drawWeatherIcon(916, 424, ok ? SAMPLE.weatherCode : -1);
 
-  const tempStr = ok ? `${Math.round(SAMPLE.weatherTemp)}°` : '--°';
-  text(tempStr, 962, 452, 72, ok ? P.text : P.faint, 300, 'left');
-
+  // 天气现象（晴/多云…）放大；温度单位统一 °C，宽度不够时自动缩小温度避免相撞
   const cond = ok ? (WMO[SAMPLE.weatherCode] || '未知') : '无实况数据';
-  text(cond, 1224, 424, 24, ok ? P.text : P.faint, 700, 'right');
-  const feels = ok ? `体感 ${Math.round(SAMPLE.weatherFeels)}°` : '体感 --';
-  text(feels, 1224, 452, 15, P.dim, 500, 'right');
+  const condSize = fitSize(cond, 140, 34, 700);
+  const condW = measure(cond, condSize, 700);
+  const tempStr = ok ? `${Math.round(SAMPLE.weatherTemp)}°C` : '--°C';
+  const tempSize = fitSize(tempStr, Math.max(80, 1224 - 14 - condW - 962), 72, 300);
+  text(tempStr, 962, 452, tempSize, ok ? P.text : P.faint, 300, 'left');
+  text(cond, 1224, 428, condSize, ok ? P.text : P.faint, 700, 'right');
+  const feels = ok && !isNaN(SAMPLE.weatherFeels) ? `体感 ${Math.round(SAMPLE.weatherFeels)}°C` : '体感 --';
+  text(feels, 1224, 458, 16, P.dim, 500, 'right');
 
   ctx.strokeStyle = P.stroke; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(884, 482); ctx.lineTo(1224, 482); ctx.stroke();
 
-  const range = ok ? `今日 最高 ${Math.round(SAMPLE.weatherMax)}° · 最低 ${Math.round(SAMPLE.weatherMin)}°` : '今日 最高 --° · 最低 --°';
+  const range = ok ? `今日 最高 ${Math.round(SAMPLE.weatherMax)}°C · 最低 ${Math.round(SAMPLE.weatherMin)}°C` : '今日 最高 --°C · 最低 --°C';
   text(range, 884, 516, 17, ok ? P.text : P.faint, 500, 'left');
-  const pop = ok ? `降水概率 ${SAMPLE.weatherPrecip}%` : '降水概率 --';
-  text(pop, 1224, 516, 15, ok ? P.dim : P.faint, 500, 'right');
 
   const vc = ok ? P.text : P.faint;
   const hum = ok ? `${SAMPLE.weatherHum}%` : '--';
   const wind = ok ? `${windName(SAMPLE.weatherWindDeg)} ${windLevel(SAMPLE.weatherWindKmh)} 级` : '--';
   const cloud = ok ? `${SAMPLE.weatherCloud}%` : '--';
   const popV = ok ? `${SAMPLE.weatherPrecip}%` : '--';
-  weatherCell(884, 556, '湿度', hum, 24, vc, true);
-  weatherCell(1060, 556, '风', wind, 20, vc, false);
-  weatherCell(884, 618, '云量', cloud, 24, vc, true);
-  weatherCell(1060, 618, '降水概率', popV, 24, vc, true);
+  weatherCell(884, 558, '湿度', hum, 30, vc, true, 162);
+  weatherCell(1060, 558, '风', wind, 26, vc, false, 164);
+  weatherCell(884, 622, '云量', cloud, 30, vc, true, 162);
+  weatherCell(1060, 622, '降水概率', popV, 30, vc, true, 164);
 }
 
 // ================= 顶部状态栏 =================
