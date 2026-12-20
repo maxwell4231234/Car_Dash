@@ -25,12 +25,16 @@ if (qs.get('clean') === '1') document.getElementById('tips').style.display = 'no
 const DAY = {
   bg:'#E9EEF4', card:'#FFFFFF', stroke:'#D3DCE7', panel:'#F1F5F9',
   text:'#0E1B2A', dim:'#56677A', faint:'#93A2B3',
-  accent:'#0885A8', green:'#128C5E', amber:'#B46A00', red:'#D1453B', speed:'#0E1B2A', speedBlue:'#1D6FD0'
+  accent:'#0885A8', green:'#128C5E', amber:'#B46A00', red:'#D1453B', speed:'#0E1B2A', speedBlue:'#1D6FD0',
+  compass:'#0B4E96', compassBg:'#E9F1FA',
+  roadTop:'#F2F6FB', roadBot:'#E2ECF6', roadEdge:'#BCD0E5', roadDash:'#FFFFFF'
 };
 const NIGHT = {
   bg:'#0E1217', card:'#171D25', stroke:'#26313D', panel:'#11171E',
   text:'#E9EFF6', dim:'#8494A6', faint:'#4E5D6E',
-  accent:'#5FD4F0', green:'#5BE49B', amber:'#FFB454', red:'#FF6B6B', speed:'#F3F7FB', speedBlue:'#62B6FF'
+  accent:'#5FD4F0', green:'#5BE49B', amber:'#FFB454', red:'#FF6B6B', speed:'#F3F7FB', speedBlue:'#62B6FF',
+  compass:'#FF9A2E', compassBg:'#0A0F15',
+  roadTop:'#121A23', roadBot:'#0A0F15', roadEdge:'#2B4A5E', roadDash:'#3E6A85'
 };
 
 const SANS = '"Noto Sans CJK SC","Noto Sans SC",sans-serif';
@@ -140,8 +144,50 @@ function fmtDuration(ms){
 }
 
 // ================= 车速卡 =================
+// 3D 车道背景：透视梯形路面 + 两侧路缘实线 + 中央透视虚线（近宽远窄、近长远短），昼夜各自配色
+function drawLaneBg(){
+  const cx = 640, yH = 200, yB = 512, h0 = 26, h1 = 186;
+  const cTop = P.roadTop, cBot = P.roadBot, cEdge = P.roadEdge, cDash = P.roadDash;
+
+  const g = ctx.createLinearGradient(0, yH, 0, yB);
+  g.addColorStop(0, hexA(cTop, 0));
+  g.addColorStop(0.22, cTop);
+  g.addColorStop(1, cBot);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(cx - h0, yH); ctx.lineTo(cx + h0, yH);
+  ctx.lineTo(cx + h1, yB); ctx.lineTo(cx - h1, yB);
+  ctx.closePath(); ctx.fill();
+
+  // 两侧路缘线（画在路面内侧，宽度随透视渐宽）
+  const e0 = 1.2, e1 = 11;
+  ctx.fillStyle = cEdge;
+  for (const side of [-1, 1]){
+    ctx.beginPath();
+    ctx.moveTo(cx + side * h0, yH);
+    ctx.lineTo(cx + side * (h0 - e0), yH);
+    ctx.lineTo(cx + side * (h1 - e1), yB);
+    ctx.lineTo(cx + side * h1, yB);
+    ctx.closePath(); ctx.fill();
+  }
+
+  // 中央透视虚线
+  const n = 11;
+  ctx.fillStyle = cDash;
+  for (let i = 0; i < n; i++){
+    const t0 = Math.pow((i + 0.08) / n, 1.85);
+    const t1 = Math.pow((i + 0.62) / n, 1.85);
+    const ya = yH + (yB - yH) * t0, yb = yH + (yB - yH) * t1;
+    const ha = 0.8 + 4.6 * t0, hb = 0.8 + 4.6 * t1;
+    ctx.beginPath();
+    ctx.moveTo(cx - ha, ya); ctx.lineTo(cx + ha, ya);
+    ctx.lineTo(cx + hb, yb); ctx.lineTo(cx - hb, yb);
+    ctx.closePath(); ctx.fill();
+  }
+}
 function drawSpeedCard(){
   card([442,104,838,692], P.card, P.stroke);
+  drawLaneBg();
   text('车速', 474, 158, 26, P.dim, 500, 'left');
 
   const carKeep = SAMPLE.carSpeed >= 0;
@@ -211,17 +257,20 @@ function drawCompassPosCard(){
   const hasH = SAMPLE.heading !== null && SAMPLE.heading !== undefined;
   const h = hasH ? SAMPLE.heading : 0;
 
-  // 当前方位名：放在罗盘正上方
+  // 当前方位名：放在罗盘正上方（罗盘主题色：夜间橙 / 日间深蓝）
   if (hasH){
-    text(dirName(h), cx, 178, 24, P.text, 700, 'center');
+    text(dirName(h), cx, 170, 24, P.compass, 700, 'center');
   } else {
-    text('无法获取方向', cx, 178, 18, P.faint, 500, 'center');
+    text('无法获取方向', cx, 170, 18, P.faint, 500, 'center');
   }
 
-  ctx.fillStyle = P.panel;
+  // 表盘底 + 高对比双层外环（主环 3px 主题色，内衬细环半透明）
+  ctx.fillStyle = P.compassBg;
   ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI*2); ctx.fill();
-  ctx.strokeStyle = P.stroke; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI*2); ctx.stroke();
+  ctx.strokeStyle = P.compass; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(cx, cy, R - 1.5, 0, Math.PI*2); ctx.stroke();
+  ctx.strokeStyle = hexA(P.compass, .45); ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(cx, cy, R - 6.5, 0, Math.PI*2); ctx.stroke();
 
   // 表盘随航向整体旋转：当前朝向永远在正上方
   const spin = hasH ? -h : 0;
@@ -230,10 +279,10 @@ function drawCompassPosCard(){
     const len = major ? 16 : mid ? 11 : 6;
     ctx.save();
     ctx.translate(cx, cy); ctx.rotate((spin + deg) * Math.PI / 180);
-    ctx.strokeStyle = P.faint;
-    ctx.lineWidth = major ? 2.5 : mid ? 2 : 1.5;
+    ctx.strokeStyle = major ? P.compass : hexA(P.compass, mid ? .85 : .55);
+    ctx.lineWidth = major ? 2.8 : mid ? 2.2 : 1.6;
     ctx.lineCap = 'butt';
-    ctx.beginPath(); ctx.moveTo(0, -R + 8); ctx.lineTo(0, -R + 8 + len); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -R + 9); ctx.lineTo(0, -R + 9 + len); ctx.stroke();
     ctx.restore();
   }
   ctx.lineCap = 'butt';
@@ -244,7 +293,7 @@ function drawCompassPosCard(){
   for (let i = 0; i < 4; i++){
     const a = (spin + i * 90) * Math.PI / 180;
     const lx = cx + Math.sin(a) * lr, ly = cy - Math.cos(a) * lr;
-    text(DIR_LABELS[i], lx, ly + 7, 22, i === 0 ? P.red : P.dim, 700, 'center');
+    text(DIR_LABELS[i], lx, ly + 7, 22, i === 0 ? P.red : P.compass, 700, 'center');
   }
 
   // 四向对应度数（0°/90°/180°/270°）留在盘内：与外圈方位字同步绕盘心旋转，文字水平正放
@@ -253,11 +302,11 @@ function drawCompassPosCard(){
   for (let i = 0; i < 4; i++){
     const a = (spin + i * 90) * Math.PI / 180;
     const lx = cx + Math.sin(a) * dr, ly = cy - Math.cos(a) * dr;
-    text(DEG_LABELS[i], lx, ly + 6, 15, i === 0 ? P.red : P.dim, 500, 'center', true);
+    text(DEG_LABELS[i], lx, ly + 6, 15, i === 0 ? P.red : P.compass, 700, 'center', true);
   }
 
   // 顶部固定基准标（移到盘内）：当前朝向永远指向它
-  ctx.fillStyle = hasH ? P.accent : P.faint;
+  ctx.fillStyle = hasH ? P.compass : P.faint;
   ctx.beginPath();
   ctx.moveTo(cx, cy - R + 9); ctx.lineTo(cx - 9, cy - R + 25); ctx.lineTo(cx + 9, cy - R + 25);
   ctx.closePath(); ctx.fill();

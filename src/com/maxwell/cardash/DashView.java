@@ -6,9 +6,11 @@ import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.os.SystemClock;
 import android.view.MotionEvent;
@@ -57,6 +59,20 @@ public class DashView extends View {
     private static final int N_RED = 0xFFFF6B6B;
     private static final int N_SPEED = 0xFFF3F7FB;
     private static final int N_SPEED_BLUE = 0xFF62B6FF;
+    // 罗盘高对比主题色：夜间橙，日间深蓝；盘底比卡片更深/更冷以拉开层次
+    private static final int N_COMPASS = 0xFFFF9A2E;
+    private static final int D_COMPASS = 0xFF0B4E96;
+    private static final int N_COMPASS_BG = 0xFF0A0F15;
+    private static final int D_COMPASS_BG = 0xFFE9F1FA;
+    // 车速卡 3D 车道背景（昼夜两套：夜间暗色路面 + 冷青标线，日间浅灰蓝路面 + 白色标线）
+    private static final int N_ROAD_TOP = 0xFF121A23;
+    private static final int N_ROAD_BOT = 0xFF0A0F15;
+    private static final int N_ROAD_EDGE = 0xFF2B4A5E;
+    private static final int N_ROAD_DASH = 0xFF3E6A85;
+    private static final int D_ROAD_TOP = 0xFFF2F6FB;
+    private static final int D_ROAD_BOT = 0xFFE2ECF6;
+    private static final int D_ROAD_EDGE = 0xFFBCD0E5;
+    private static final int D_ROAD_DASH = 0xFFFFFFFF;
 
     // ---------- 日间配色 ----------
     private static final int D_BG = 0xFFE9EEF4;
@@ -360,8 +376,61 @@ public class DashView extends View {
 
     // ======================= 车速卡 =======================
 
+    // 车速卡 3D 车道背景：透视梯形路面 + 两侧路缘实线 + 中央透视虚线（近宽远窄、近长远短），昼夜各自配色
+    private void drawLaneBg(Canvas c) {
+        final float cx = 640f, yH = 200f, yB = 512f;
+        final float h0 = 26f, h1 = 186f;
+        int cTop = col(N_ROAD_TOP, D_ROAD_TOP), cBot = col(N_ROAD_BOT, D_ROAD_BOT);
+        int cEdge = col(N_ROAD_EDGE, D_ROAD_EDGE), cDash = col(N_ROAD_DASH, D_ROAD_DASH);
+
+        // 路面：顶部从天际线淡入，底部略深
+        path.reset();
+        path.moveTo(cx - h0, yH);
+        path.lineTo(cx + h0, yH);
+        path.lineTo(cx + h1, yB);
+        path.lineTo(cx - h1, yB);
+        path.close();
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(new LinearGradient(0f, yH, 0f, yB,
+                new int[]{alpha(cTop, 0f), cTop, cBot},
+                new float[]{0f, 0.22f, 1f}, Shader.TileMode.CLAMP));
+        c.drawPath(path, p);
+        p.setShader(null);
+
+        // 两侧路缘线（画在路面内侧，宽度随透视渐宽）
+        final float e0 = 1.2f, e1 = 11f;
+        for (int side = -1; side <= 1; side += 2) {
+            path.reset();
+            path.moveTo(cx + side * h0, yH);
+            path.lineTo(cx + side * (h0 - e0), yH);
+            path.lineTo(cx + side * (h1 - e1), yB);
+            path.lineTo(cx + side * h1, yB);
+            path.close();
+            p.setColor(cEdge);
+            c.drawPath(path, p);
+        }
+
+        // 中央透视虚线
+        final int n = 11;
+        for (int i = 0; i < n; i++) {
+            float t0 = (float) Math.pow((i + 0.08f) / n, 1.85);
+            float t1 = (float) Math.pow((i + 0.62f) / n, 1.85);
+            float ya = yH + (yB - yH) * t0, yb = yH + (yB - yH) * t1;
+            float ha = 0.8f + 4.6f * t0, hb = 0.8f + 4.6f * t1;
+            path.reset();
+            path.moveTo(cx - ha, ya);
+            path.lineTo(cx + ha, ya);
+            path.lineTo(cx + hb, yb);
+            path.lineTo(cx - hb, yb);
+            path.close();
+            p.setColor(cDash);
+            c.drawPath(path, p);
+        }
+    }
+
     private void drawSpeedCard(Canvas c, long now, float dt) {
         card(c, R_SPEED, col(N_CARD, D_CARD), col(N_STROKE, D_STROKE));
+        drawLaneBg(c);
         int cText = col(N_TEXT, D_TEXT), cDim = col(N_DIM, D_DIM), cFaint = col(N_FAINT, D_FAINT);
         int cGreen = col(N_GREEN, D_GREEN), cAmber = col(N_AMBER, D_AMBER);
         int cRed = col(N_RED, D_RED), cBlue = col(N_SPEED_BLUE, D_SPEED_BLUE);
@@ -474,6 +543,8 @@ public class DashView extends View {
         int cAccent = col(N_ACCENT, D_ACCENT), cRed = col(N_RED, D_RED);
         int cPanel = col(N_PANEL, D_PANEL);
         int cGreen = col(N_GREEN, D_GREEN), cAmber = col(N_AMBER, D_AMBER);
+        // 罗盘高对比主题：夜间橙 / 日间深蓝；盘底更深（夜）/ 更冷（日）与卡片拉开层次
+        int cCompass = col(N_COMPASS, D_COMPASS), cDial = col(N_COMPASS_BG, D_COMPASS_BG);
 
         // ---------- 上半：方位角 ----------
         text(c, "方位角", 56, 150, 24, cDim, tfMed, Paint.Align.LEFT);
@@ -507,31 +578,35 @@ public class DashView extends View {
 
         // 当前方位名：放在罗盘正上方
         if (hasH) {
-            text(c, dirName(st.heading), cx, 178f, 24, cText, tfBold, Paint.Align.CENTER);
+            text(c, dirName(st.heading), cx, 170f, 24, cCompass, tfBold, Paint.Align.CENTER);
         } else {
-            text(c, "无法获取方向", cx, 178f, 18, cFaint, tfMed, Paint.Align.CENTER);
+            text(c, "无法获取方向", cx, 170f, 18, cFaint, tfMed, Paint.Align.CENTER);
         }
 
-        // 表盘底
+        // 表盘底 + 高对比双层外环（主环 3px 主题色，内衬细环半透明）
         p.setStyle(Paint.Style.FILL);
-        p.setColor(cPanel);
+        p.setColor(cDial);
         c.drawCircle(cx, cy, R, p);
         p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(2f);
-        p.setColor(col(N_STROKE, D_STROKE));
-        c.drawCircle(cx, cy, R, p);
+        p.setStrokeCap(Paint.Cap.BUTT);
+        p.setStrokeWidth(3f);
+        p.setColor(cCompass);
+        c.drawCircle(cx, cy, R - 1.5f, p);
+        p.setStrokeWidth(1.2f);
+        p.setColor(alpha(cCompass, 0.45f));
+        c.drawCircle(cx, cy, R - 6.5f, p);
 
         // 刻度随航向整体旋转，使当前朝向始终对准正上方；正四向刻度加长，与外圈方位字对应
         float spin = hasH ? -animHeading : 0f;
         for (int deg = 0; deg < 360; deg += 15) {
             boolean major = deg % 90 == 0, mid = deg % 45 == 0;
             float len = major ? 16f : mid ? 11f : 6f;
-            p.setStrokeWidth(major ? 2.5f : mid ? 2f : 1.5f);
+            p.setStrokeWidth(major ? 2.8f : mid ? 2.2f : 1.6f);
             p.setStrokeCap(Paint.Cap.BUTT);
-            p.setColor(cFaint);
+            p.setColor(major ? cCompass : alpha(cCompass, mid ? 0.85f : 0.55f));
             c.save();
             c.rotate(spin + deg, cx, cy);
-            c.drawLine(cx, cy - R + 8f, cx, cy - R + 8f + len, p);
+            c.drawLine(cx, cy - R + 9f, cx, cy - R + 9f + len, p);
             c.restore();
         }
         p.setStrokeCap(Paint.Cap.BUTT);
@@ -543,7 +618,7 @@ public class DashView extends View {
             double a = Math.toRadians(spin + i * 90f);
             float lx = cx + (float) (Math.sin(a) * lr);
             float ly = cy - (float) (Math.cos(a) * lr);
-            text(c, labels[i], lx, ly + 7f, 22, i == 0 ? cRed : cDim, tfBold, Paint.Align.CENTER);
+            text(c, labels[i], lx, ly + 7f, 22, i == 0 ? cRed : cCompass, tfBold, Paint.Align.CENTER);
         }
 
         // 四向对应度数（0°/90°/180°/270°）留在盘内：与外圈方位字同步绕盘心旋转，文字水平正放
@@ -553,7 +628,7 @@ public class DashView extends View {
             double a = Math.toRadians(spin + i * 90f);
             float lx = cx + (float) (Math.sin(a) * dr);
             float ly = cy - (float) (Math.cos(a) * dr);
-            text(c, degLabels[i], lx, ly + 6f, 15, i == 0 ? cRed : cDim, tfMono, Paint.Align.CENTER);
+            text(c, degLabels[i], lx, ly + 6f, 15, i == 0 ? cRed : cCompass, tfMono, Paint.Align.CENTER);
         }
 
         // 顶部固定基准标（移到盘内）：当前朝向永远指向它
@@ -563,7 +638,7 @@ public class DashView extends View {
         path.lineTo(cx + 9f, cy - R + 25f);
         path.close();
         p.setStyle(Paint.Style.FILL);
-        p.setColor(hasH ? cAccent : cFaint);
+        p.setColor(hasH ? cCompass : cFaint);
         c.drawPath(path, p);
 
         // 中心数值（角度留在罗盘内）
