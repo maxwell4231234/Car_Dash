@@ -142,6 +142,12 @@ public class DashView extends View {
     private final ColorMatrix logoMat = new ColorMatrix();
     private Bitmap logoBmp;
     private float logoShown = -1f;
+    // 顶栏右上角车型图（去背景透明 PNG）：与车标同一套日/夜亮度（夜间压暗 0.60 防眩光，日间全亮）
+    private static final float CAR_RIGHT = 1252f, CAR_CENTER_Y = 56f, CAR_WIDTH = 156f, CAR_GAP = 8f;
+    private final Paint carPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final ColorMatrix carMat = new ColorMatrix();
+    private Bitmap carBmp;
+    private float carShown = -1f;
     private final RectF tmp = new RectF();
     private final Calendar cal = Calendar.getInstance();
     private final Calendar calUtc = Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
@@ -206,6 +212,11 @@ public class DashView extends View {
             logoBmp = BitmapFactory.decodeResource(getResources(), R.drawable.logo_chevy);
         } catch (Throwable ignored) {
             logoBmp = null;
+        }
+        try {
+            carBmp = BitmapFactory.decodeResource(getResources(), R.drawable.car_malibu);
+        } catch (Throwable ignored) {
+            carBmp = null;
         }
     }
 
@@ -406,6 +417,24 @@ public class DashView extends View {
             cx += measure(s.t, size, tf);
         }
         return cx - x;
+    }
+
+    /** 多色分段文字（水平居中）：整体超宽时等比缩放字号；返回绘制宽度 */
+    private float textCenterSegs(Canvas c, float centerX, float y, float size, float maxW, Typeface tf, Seg... segs) {
+        float total = 0f;
+        for (Seg s : segs) total += measure(s.t, size, tf);
+        if (maxW > 0f && total > maxW && total > 0f) {
+            size *= maxW / total;
+            total = 0f;
+            for (Seg s : segs) total += measure(s.t, size, tf);
+        }
+        float cx = centerX - total / 2f;
+        for (Seg s : segs) {
+            if (s.t.isEmpty()) continue;
+            text(c, s.t, cx, y, size, s.c, tf, Paint.Align.LEFT);
+            cx += measure(s.t, size, tf);
+        }
+        return total;
     }
 
     /** 多色分段文字（右对齐）：返回总宽 */
@@ -904,11 +933,11 @@ public class DashView extends View {
         p.setColor(sc);
         c.drawCircle(396 - stW - 11f, barBase - 5.5f, 4.5f, p);
 
-        // 横线 y=648（去掉原竖线与「卫星 12/18」后，海拔单格占整行）
+        // 横线 y=638（随经纬度行上移 10px 同步上移，保持字顶约 10px 间距；去掉原竖线与「卫星 12/18」后，海拔单格占整行）
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(1f);
         p.setColor(cStroke);
-        c.drawLine(56, 648, 396, 648, p);
+        c.drawLine(56, 638, 396, 638, p);
         p.setStyle(Paint.Style.FILL);
 
         // 中间行：海拔（标签 + 数值同行，单格整行，主数值 40.8）
@@ -923,7 +952,7 @@ public class DashView extends View {
         text(c, "海拔", 56, ROW_Y, LBL, cDim, tfMed, Paint.Align.LEFT);
         text(c, alt, 56 + labW + GAP, ROW_Y, valSize, altColor, tfMono, Paint.Align.LEFT);
 
-        // 底部：经纬度同一行，加大到 31.5px（标签与数字间不留空格）
+        // 底部：经纬度同一行，加大到 31.5px（标签与数字间不留空格），基线 681→671 上移 10px
         double latV = hasFix ? st.lat : st.lastLat;
         double lonV = hasFix ? st.lon : st.lastLon;
         String coordStr;
@@ -934,7 +963,7 @@ public class DashView extends View {
         } else {
             coordStr = "--";
         }
-        text(c, coordStr, 56, 681, fitSize(coordStr, 340f, 31.5f, tfMono), vc, tfMono, Paint.Align.LEFT);
+        text(c, coordStr, 56, 671, fitSize(coordStr, 340f, 31.5f, tfMono), vc, tfMono, Paint.Align.LEFT);
     }
 
     // ======================= 时钟卡（右列上） =======================
@@ -954,9 +983,9 @@ public class DashView extends View {
         String utcStr = String.format(Locale.US, "%02d:%02d:%02d",
                 calUtc.get(Calendar.HOUR_OF_DAY), calUtc.get(Calendar.MINUTE), calUtc.get(Calendar.SECOND));
         textRightSegs(c, 1224, 150, 15f, tfMono, new Seg("UTC ", cDim), new Seg(utcStr, cClock));
-        // 时 / 分 / 秒三色（夜间冰蓝 / 紫 / 暖金；日间深蓝 / 紫 / 棕金），冒号次级灰
+        // 时 / 分 / 秒三色（夜间冰蓝 / 紫 / 暖金；日间深蓝 / 紫 / 棕金），冒号次级灰；水平居中（卡片中心 x=1054），超宽等比缩
         // 常规字重（400）让笔画较粗体瘦约 30%
-        textSegs(c, 884, 222, 58f, 340f, tfMonoR,
+        textCenterSegs(c, 1054f, 222, 58f, 340f, tfMonoR,
                 new Seg(String.format(Locale.US, "%02d", cal.get(Calendar.HOUR_OF_DAY)), cClock),
                 new Seg(":", cDim),
                 new Seg(String.format(Locale.US, "%02d", cal.get(Calendar.MINUTE)), cViolet),
@@ -1057,15 +1086,15 @@ public class DashView extends View {
         c.drawLine(884, 500, 1224, 500, p);
         p.setStyle(Paint.Style.FILL);
 
-        // 下半部分（500..692 高 192）：行距收紧并居中，三行基线 548 / 600 / 652（行距 52）
+        // 下半部分（500..692 高 192）：行距 52 均匀，整体再下移 20px：三行基线 568 / 620 / 672
         // 最高/最低：提示前缀 25 + 主数值 40.8 同行；左列 x=884 / 右列 x=1060 对齐，列宽 164
         boolean hasRange = ok && !Float.isNaN(st.weatherMax) && !Float.isNaN(st.weatherMin);
         String hiHint = "最高", loHint = "最低";
         String hiVal = hasRange ? String.format(Locale.US, "%d°C", Math.round(st.weatherMax)) : "--°C";
         String loVal = hasRange ? String.format(Locale.US, "%d°C", Math.round(st.weatherMin)) : "--°C";
-        drawHintValue(c, hiHint, hiVal, 884, 548, cDim, hasRange ? col(N_TEMP_WARM, D_TEMP_WARM) : cFaint,
+        drawHintValue(c, hiHint, hiVal, 884, 568, cDim, hasRange ? col(N_TEMP_WARM, D_TEMP_WARM) : cFaint,
                 false, 164f, 25f, 40.8f, 7f);
-        drawHintValue(c, loHint, loVal, 1060, 548, cDim, hasRange ? col(N_TEMP_COLD, D_TEMP_COLD) : cFaint,
+        drawHintValue(c, loHint, loVal, 1060, 568, cDim, hasRange ? col(N_TEMP_COLD, D_TEMP_COLD) : cFaint,
                 false, 164f, 25f, 40.8f, 7f);
 
         // 四格：标签 21.6 + 数值 40.8 同行（风把方向并入标签「风 东北风」，数值只留「N 级」）
@@ -1079,14 +1108,14 @@ public class DashView extends View {
         boolean hasPop = ok && st.weatherPrecip >= 0;
         String popV = hasPop ? (st.weatherPrecip + "%") : "--";
 
-        drawHintValue(c, "湿度", hum, 884, 600, cDim, hasHum ? col(N_WX_HUM, D_WX_HUM) : cFaint,
+        drawHintValue(c, "湿度", hum, 884, 620, cDim, hasHum ? col(N_WX_HUM, D_WX_HUM) : cFaint,
                 true, 164f, 21.6f, 40.8f, 6f);
-        drawHintValue(c, windDir.isEmpty() ? "风" : ("风 " + windDir), windVal, 1060, 600, cDim,
+        drawHintValue(c, windDir.isEmpty() ? "风" : ("风 " + windDir), windVal, 1060, 620, cDim,
                 hasWind ? col(N_WX_WIND, D_WX_WIND) : cFaint,
                 false, 164f, 21.6f, 40.8f, 6f);
-        drawHintValue(c, "云量", cloud, 884, 652, cDim, hasCloud ? col(N_WX_CLOUD, D_WX_CLOUD) : cFaint,
+        drawHintValue(c, "云量", cloud, 884, 672, cDim, hasCloud ? col(N_WX_CLOUD, D_WX_CLOUD) : cFaint,
                 true, 164f, 21.6f, 40.8f, 6f);
-        drawHintValue(c, "降水概率", popV, 1060, 652, cDim, hasPop ? col(N_WX_PRECIP, D_WX_PRECIP) : cFaint,
+        drawHintValue(c, "降水概率", popV, 1060, 672, cDim, hasPop ? col(N_WX_PRECIP, D_WX_PRECIP) : cFaint,
                 true, 164f, 21.6f, 40.8f, 6f);
     }
 
@@ -1248,6 +1277,21 @@ public class DashView extends View {
         c.drawBitmap(logoBmp, null, tmp, logoPaint);
     }
 
+    /** 顶栏右上角车型图（透明 PNG）：日/夜亮度与车标一致，随昼夜平滑过渡；宽度自适应避让状态胶囊 */
+    private void drawCar(Canvas c, float leftLimit) {
+        if (carBmp == null) return;
+        float bright = LOGO_BRIGHT_NIGHT + (LOGO_BRIGHT_DAY - LOGO_BRIGHT_NIGHT) * mode;
+        if (Math.abs(bright - carShown) > 0.004f) {
+            carShown = bright;
+            carMat.setScale(bright, bright, bright, 1f);
+            carPaint.setColorFilter(new ColorMatrixColorFilter(carMat));
+        }
+        float w = Math.min(CAR_WIDTH, Math.max(96f, CAR_RIGHT - leftLimit - CAR_GAP));
+        float h = w * carBmp.getHeight() / carBmp.getWidth();
+        tmp.set(CAR_RIGHT - w, CAR_CENTER_Y - h / 2f, CAR_RIGHT, CAR_CENTER_Y + h / 2f);
+        c.drawBitmap(carBmp, null, tmp, carPaint);
+    }
+
     private void drawTopBar(Canvas c, long now) {
         int cDim = col(N_DIM, D_DIM);
         int cGreen = col(N_GREEN, D_GREEN), cAmber = col(N_AMBER, D_AMBER), cRed = col(N_RED, D_RED);
@@ -1312,6 +1356,8 @@ public class DashView extends View {
         modeChipR = -1f;
         float nx = chip(c, x, 56, s, 19, -1, icon, iconColor, cDim);
         modeChipR = nx - 12f;
+        if (modeChipR > 0f) drawCar(c, modeChipR);
+        else drawCar(c, 214f);
     }
 
     /**

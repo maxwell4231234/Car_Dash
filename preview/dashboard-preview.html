@@ -178,6 +178,23 @@ function textSegs(segs, x, y, size, maxW, weight, mono){
   }
   return cx - x;
 }
+// 多色分段文字（水平居中）：整体按 maxW 等比缩放后逐段上色
+function textCenterSegs(segs, centerX, y, size, maxW, weight, mono){
+  weight = weight || 500;
+  let total = 0;
+  for (const s of segs) total += measure(s.t, size, weight, mono);
+  if (maxW && total > maxW){
+    size *= maxW / total; total = 0;
+    for (const s of segs) total += measure(s.t, size, weight, mono);
+  }
+  let cx = centerX - total / 2;
+  for (const s of segs){
+    if (!s.t) continue;
+    text(s.t, cx, y, size, s.c, weight, 'left', mono);
+    cx += measure(s.t, size, weight, mono);
+  }
+  return total;
+}
 // 多色分段文字（右对齐）
 function textRightSegs(segs, rx, y, size, weight, mono){
   weight = weight || 500;
@@ -521,11 +538,11 @@ function drawCompassPosCard(){
   ctx.fillStyle = sc;
   ctx.beginPath(); ctx.arc(396 - stW - 11, barBase - 5.5, 4.5, 0, Math.PI * 2); ctx.fill();
 
-  // 网格线：仅保留横线 y=648（原竖线 x=222 分隔卫星/海拔，去掉卫星后单格不再需要）
+  // 网格线：仅保留横线 y=638（随经纬度行上移 10px 同步上移，保持 10px 字顶间距；原竖线 x=222 去掉卫星后不再需要）
   ctx.strokeStyle = P.stroke; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(56, 648); ctx.lineTo(396, 648); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(56, 638); ctx.lineTo(396, 638); ctx.stroke();
 
-  // 内容行高：顶行 532 → 海拔行 608 → 经纬度 681；去掉原「卫星 12/18」后海拔单格占整行，字号放大到 40.8
+  // 内容行高：顶行 532 → 海拔行 608 → 经纬度 671（上移 10px）；去掉原「卫星 12/18」后海拔单格占整行，字号放大到 40.8
   const LBL = 21.6, GAP = 6, ROW_Y = 608;
   const altV = hasFix ? SAMPLE.alt : SAMPLE.lastAlt;
   const hasAlt = show && !isNaN(altV);
@@ -545,7 +562,7 @@ function drawCompassPosCard(){
   const lat = show ? `${latV >= 0 ? '北纬' : '南纬'}${Math.abs(latV).toFixed(2)}°` : '--';
   const lon = show ? `${lonV >= 0 ? '东经' : '西经'}${Math.abs(lonV).toFixed(2)}°` : '--';
   const coordStr = show ? `${lat} ${lon}` : '--';
-  text(coordStr, 56, 681, fitSize(coordStr, 340, 31.5, 500, true), vc, 500, 'left', true);
+  text(coordStr, 56, 671, fitSize(coordStr, 340, 31.5, 500, true), vc, 500, 'left', true);
 }
 
 // ================= 农历（1900–2100 查表，与 Java Lunar.java 同表同算法） =================
@@ -627,13 +644,14 @@ function drawClockCard(){
 
   // 时 / 分 / 秒三色区分（冰蓝 / 紫 / 暖金；日间对应深蓝 / 紫 / 棕金），冒号用次级灰
   // 时钟数字字重 700 → 400（笔画约瘦 30%，字号/字体/三色不变）
-  textSegs([
+  // 时间居中显示（卡片水平中心 x=1054，内宽 340 超宽等比缩）
+  textCenterSegs([
     { t: pad2(now.getHours()), c: P.clock },
     { t: ':', c: P.dim },
     { t: pad2(now.getMinutes()), c: P.violet },
     { t: ':', c: P.dim },
     { t: pad2(now.getSeconds()), c: P.lunar }
-  ], 884, 222, 58, 340, 400, true);
+  ], 1054, 222, 58, 340, 400, true);
 
   // 日期灰、星期紫、农历暖金：一行三色区分信息层级
   const segs = [
@@ -836,9 +854,9 @@ function drawWeatherCard(){
   const hiHint = '最高', loHint = '最低';
   const hiVal = ok ? `${Math.round(SAMPLE.weatherMax)}°C` : '--°C';
   const loVal = ok ? `${Math.round(SAMPLE.weatherMin)}°C` : '--°C';
-  // 行间距收紧：三行基线 548 / 600 / 652（行距 52 均匀），整体在 500..692 内居中
-  drawHintValue(hiHint, hiVal, 884, 548, P.dim, ok ? P.tempWarm : P.faint, false, 164);
-  drawHintValue(loHint, loVal, 1060, 548, P.dim, ok ? P.tempCold : P.faint, false, 164);
+  // 行间距 52 均匀，整体再下移 20px：基线 568 / 620 / 672（500..692 区间内偏下，近底留 20px）
+  drawHintValue(hiHint, hiVal, 884, 568, P.dim, ok ? P.tempWarm : P.faint, false, 164);
+  drawHintValue(loHint, loVal, 1060, 568, P.dim, ok ? P.tempCold : P.faint, false, 164);
 
   const hum = ok ? `${SAMPLE.weatherHum}%` : '--';
   const windDir = ok ? windName(SAMPLE.weatherWindDeg) : '';
@@ -846,10 +864,10 @@ function drawWeatherCard(){
   const cloud = ok ? `${SAMPLE.weatherCloud}%` : '--';
   const popV = ok ? `${SAMPLE.weatherPrecip}%` : '--';
   // 四格：标签 21.6 提示灰 + 数值 40.8 主信息色，同行显示（风把方向并入标签“风 东北风”，数值只留“3 级”）
-  drawHintValue('湿度', hum, 884, 600, P.dim, ok ? P.wxHum : P.faint, true, 164, BOT_H, BOT_V, 6);
-  drawHintValue(windDir ? `风 ${windDir}` : '风', windVal, 1060, 600, P.dim, ok ? P.wxWind : P.faint, false, 164, BOT_H, BOT_V, 6);
-  drawHintValue('云量', cloud, 884, 652, P.dim, ok ? P.wxCloud : P.faint, true, 164, BOT_H, BOT_V, 6);
-  drawHintValue('降水概率', popV, 1060, 652, P.dim, ok ? P.wxPrecip : P.faint, true, 164, BOT_H, BOT_V, 6);
+  drawHintValue('湿度', hum, 884, 620, P.dim, ok ? P.wxHum : P.faint, true, 164, BOT_H, BOT_V, 6);
+  drawHintValue(windDir ? `风 ${windDir}` : '风', windVal, 1060, 620, P.dim, ok ? P.wxWind : P.faint, false, 164, BOT_H, BOT_V, 6);
+  drawHintValue('云量', cloud, 884, 672, P.dim, ok ? P.wxCloud : P.faint, true, 164, BOT_H, BOT_V, 6);
+  drawHintValue('降水概率', popV, 1060, 672, P.dim, ok ? P.wxPrecip : P.faint, true, 164, BOT_H, BOT_V, 6);
 }
 
 // ================= 顶部状态栏 =================
@@ -864,6 +882,20 @@ function drawLogo(){
   ctx.save();
   ctx.filter = `brightness(${night ? 0.60 : 1.0})`;
   ctx.drawImage(logoImg, 44, 56 - h / 2, w, h);
+  ctx.restore();
+}
+
+// 顶栏右上角车型图（去背景透明 PNG）：与车标同一套昼夜亮度（夜间压暗 0.60 防眩光，日间全亮）
+const carImg = new Image();
+let carReady = false;
+carImg.onload = () => { carReady = true; draw(); };
+carImg.src = 'car_malibu.png';
+function drawCar(){
+  if (!carReady) return;
+  const w = 156, h = w * carImg.naturalHeight / carImg.naturalWidth;
+  ctx.save();
+  ctx.filter = `brightness(${night ? 0.60 : 1.0})`;
+  ctx.drawImage(carImg, 1252 - w, 56 - h / 2, w, h);
   ctx.restore();
 }
 
@@ -906,6 +938,7 @@ function chip(x, cy, label, size, dotColor, icon, iconColor){
 
 function drawTopBar(){
   drawLogo();
+  drawCar();
 
   let x = 214;
   let dot, s;
