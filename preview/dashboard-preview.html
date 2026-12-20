@@ -58,7 +58,7 @@ const SAMPLE = {
   a11yOk: true, overlayOk: true, usageOk: false,
   modeOverride: qs.get('ovr') ? parseInt(qs.get('ovr'),10) : 0,
   breakReminderHours: qs.get('remind') ? Math.max(1, parseInt(qs.get('remind'),10) || 2) : 0,
-  sunrise: '06:42', sunset: '17:28',
+  sunrise: '07:56', sunset: '18:06',   // 温江区 12-20 实算值（样例展示用）
   dayMode: !night,
   // 今日实况（Open-Meteo 样例；?wx=off 看无数据态）
   weatherOk: qs.get('wx') !== 'off',
