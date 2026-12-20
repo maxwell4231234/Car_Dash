@@ -6,8 +6,8 @@ TS10 车机（Android 10，无 root）用全屏行车仪表：经纬度 / 海拔
 - 布局：三列等宽各占 1/3 —— 左「方位角 + 位置」合并卡、中「车速」、右「时间」（上）+「区县天气实况」（下）
 - 顶栏：左上角为雪佛兰领结标（由 `408r.jpg` 抠除白底、裁掉四周白边后的透明 PNG：`res/drawable-nodpi/logo_chevy.png`，显示 140px 宽），**日/夜亮度差异处理**：日间全亮 1.0，夜间经 ColorMatrix 压暗至 0.60 防眩光，随昼夜配色 1.5 秒平滑过渡；右侧 4 个状态胶囊
 - 应用名与图标：应用名「雪佛兰仪表」（`strings.xml`），启动图标换成同一领结标 —— Android 8+ 自适应图标（`mipmap-anydpi-v26/ic_launcher.xml`：深色渐变底 + `ic_launcher_foreground.png`）+ 传统各密度 PNG（mdpi–xxxhdpi），见 `preview/app-icon.png`
-- 版本：`1.0.4`（versionCode 5，**每次重新发布 versionName +0.0.1、versionCode +1**）
-- 构建：`./build.sh`（aapt2 → javac → d8 → zipalign → apksigner，无 Gradle）→ `CarDash-<versionName>.apk`（当前 `CarDash-1.0.4.apk`，约 230 KB；输出文件名自动取 `AndroidManifest.xml` 的 `versionName`）
+- 版本：`1.0.5`（versionCode 6，**每次重新发布 versionName +0.0.1、versionCode +1**）
+- 构建：`./build.sh`（aapt2 → javac → d8 → zipalign → apksigner，无 Gradle）→ `CarDash-<versionName>.apk`（当前 `CarDash-1.0.5.apk`，约 230 KB；输出文件名自动取 `AndroidManifest.xml` 的 `versionName`）
 - 签名：与既有自建 APK 同一调试证书（SHA-1 `36275beb…c8090d97`）
 - 界面预览：`preview/dashboard-preview.html`（点击切换日/夜；默认含罗盘 3D 前倾 30°、速度读数前倾 30°），截图 `preview/preview-{night,day,offline,satweak,press,wxclear,wxrain,break-night,break-day,break-4h}.png`、`tilt30-{night,day}.png`；对比图 `tilt-30-compare.png`、`compass-night-palettes.png`、`speed-tilt-compare.png`、`speed-over100-compare.png`
 - GPS 卡片方案对比页：`preview/gps-card-compare.html`（左 A 卫星仪表舱 / 右 B 分栏网格；当前 APK 采用方案 B），支持 `?mode=day`、`?sat=4/9&cn0=26`、`?offline=1`
@@ -41,7 +41,7 @@ TS10 车机（Android 10，无 root）用全屏行车仪表：经纬度 / 海拔
 
 ```bash
 adb connect <车机IP>:5555
-adb install -r CarDash-1.0.4.apk
+adb install -r CarDash-1.0.5.apk
 
 # 定位（经纬度/海拔）
 adb shell pm grant com.maxwell.cardash android.permission.ACCESS_FINE_LOCATION
@@ -169,7 +169,7 @@ adb shell am start -n com.maxwell.cardash/.MainActivity
 cardash/
 ├── AndroidManifest.xml
 ├── build.sh
-├── CarDash-1.0.4.apk           ← 成品（文件名随 versionName）
+├── CarDash-1.0.5.apk           ← 成品（文件名随 versionName）
 ├── preview/
 │   ├── dashboard-preview.html  ← 可交互日/夜预览（支持 press/banner/saver/ovr/offline/wx/code 参数）
 │   └── preview-{night,day,offline,manual,press,saver,wxclear,wxrain}.png

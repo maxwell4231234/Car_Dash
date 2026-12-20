@@ -534,7 +534,7 @@ public class DashView extends View {
         int cRed = col(N_RED, D_RED), cBlue = col(N_SPEED_BLUE, D_SPEED_BLUE);
         int cClock = col(N_CLOCK, D_CLOCK), cViolet = col(N_VIOLET, D_VIOLET);
 
-        text(c, "车速", 474, 158, 26, cDim, tfMed, Paint.Align.LEFT);
+        text(c, "车速", 474, 150, 26, cDim, tfMed, Paint.Align.LEFT);
 
         long ageCar = st.carSpeedTs > 0 ? now - st.carSpeedTs : -1;
         boolean carKeep = st.carSpeedTs > 0 && st.carSpeed >= 0 && ageCar <= Config.SPEED_KEEP_MS;
@@ -567,7 +567,7 @@ public class DashView extends View {
             srcTag = "无车速数据";
             srcColor = cFaint;
         }
-        text(c, srcTag, 808, 156, 17, srcColor, tfMed, Paint.Align.RIGHT);
+        text(c, srcTag, 808, 150, 17, srcColor, tfMed, Paint.Align.RIGHT);
 
         if (have) {
             if (!animSpeedInit) {
@@ -680,7 +680,7 @@ public class DashView extends View {
         // ---------- 上半：方位角 ----------
         text(c, "方位角", 56, 150, 24, cDim, tfMed, Paint.Align.LEFT);
         String srcTag = st.headingSrc == 2 ? "GPS 航向" : st.headingSrc == 1 ? "电子罗盘" : "无方向数据";
-        text(c, srcTag, 396, 148, 16, st.headingSrc == 0 ? cFaint : cDim, tfMed, Paint.Align.RIGHT);
+        text(c, srcTag, 396, 150, 16, st.headingSrc == 0 ? cFaint : cDim, tfMed, Paint.Align.RIGHT);
 
         float cx = 226f, cy = 337f, R = 123f;
         boolean hasH = !Float.isNaN(st.heading);
@@ -932,8 +932,8 @@ public class DashView extends View {
         int cAccent = col(N_ACCENT, D_ACCENT);
         int cClock = col(N_CLOCK, D_CLOCK), cViolet = col(N_VIOLET, D_VIOLET), cLunar = col(N_LUNAR, D_LUNAR);
 
-        text(c, "时间", 884, 144, 22, cAccent, tfMed, Paint.Align.LEFT);
-        text(c, "本地时间", 1224, 142, 14, cDim, tfMed, Paint.Align.RIGHT);
+        text(c, "时间", 884, 150, 22, cAccent, tfMed, Paint.Align.LEFT);
+        text(c, "UTC时间", 1224, 150, 14, cDim, tfMed, Paint.Align.RIGHT);
 
         cal.setTimeInMillis(now);
         // 时 / 分 / 秒三色（夜间冰蓝 / 紫 / 暖金；日间深蓝 / 紫 / 棕金），冒号次级灰

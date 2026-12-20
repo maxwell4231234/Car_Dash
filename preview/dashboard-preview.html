@@ -259,7 +259,7 @@ function drawLaneBg(){
 function drawSpeedCard(){
   card([442,104,838,692], P.card, P.stroke);
   drawLaneBg();
-  text('车速', 474, 158, 26, P.dim, 500, 'left');
+  text('车速', 474, 150, 26, P.dim, 500, 'left');
 
   const carKeep = SAMPLE.carSpeed >= 0;
   let spd = '--', have = false, fresh = false, srcTag, srcColor, ageStr;
@@ -274,7 +274,7 @@ function drawSpeedCard(){
     srcTag = '无车速数据'; srcColor = P.faint;
     ageStr = SAMPLE.busBound ? '已连接车辆总线 · 等待车速' : '车辆总线未连接';
   }
-  text(srcTag, 808, 156, 17, srcColor, 500, 'right');
+  text(srcTag, 808, 150, 17, srcColor, 500, 'right');
 
   // 速度数字字号较原 200 缩小 30%（200 → 140；无数据占位按同比例 150 → 105）
   const spdSize = have ? fitSize(spd, 330, 140, 300) : 105;
@@ -441,7 +441,7 @@ function drawCompassPosCard(){
   card([28,104,424,692], P.card, P.stroke);
   text('方位角', 56, 150, 24, P.dim, 500, 'left');
   const srcTag = SAMPLE.headingSrc === 2 ? 'GPS 航向' : SAMPLE.headingSrc === 1 ? '电子罗盘' : '无方向数据';
-  text(srcTag, 396, 148, 16, SAMPLE.headingSrc === 0 ? P.faint : P.dim, 500, 'right');
+  text(srcTag, 396, 150, 16, SAMPLE.headingSrc === 0 ? P.faint : P.dim, 500, 'right');
 
   const cx = 226, cy = 337, R = 123;
   const hasH = SAMPLE.heading !== null && SAMPLE.heading !== undefined;
@@ -618,8 +618,8 @@ function lunarDayText(dt){
 const WEEK = ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];
 function drawClockCard(){
   card([856,104,1252,300], P.card, P.stroke);
-  text('时间', 884, 144, 22, P.accent, 500, 'left');
-  text('本地时间', 1224, 142, 14, P.dim, 500, 'right');
+  text('时间', 884, 150, 22, P.accent, 500, 'left');
+  text('UTC时间', 1224, 150, 14, P.dim, 500, 'right');
 
   // 时 / 分 / 秒三色区分（冰蓝 / 紫 / 暖金；日间对应深蓝 / 紫 / 棕金），冒号用次级灰
   // 时钟数字字重 700 → 400（笔画约瘦 30%，字号/字体/三色不变）
