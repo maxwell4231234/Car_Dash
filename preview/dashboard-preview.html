@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<title>雪佛兰仪表 · 界面预览（1280×720 设计稿）</title>
+<style>
+  html,body{margin:0;height:100%;background:#05080b;overflow:hidden}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+  canvas{display:block}
+  #tips{position:fixed;right:12px;bottom:10px;color:#7f8fa3;font:12px/1.4 "Noto Sans CJK SC",sans-serif;opacity:.8;user-select:none}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="cv" width="1280" height="720"></canvas></div>
+<div id="tips">点击画面切换 日间 / 夜间 · 与 APK 内 DashView 使用同一套 1280×720 坐标</div>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const qs = new URLSearchParams(location.search);
+if (qs.get('clean') === '1') document.getElementById('tips').style.display = 'none';
+
+// ---- 调色（与 DashView.java 一致）----
+const DAY = {
+  bg:'#E9EEF4', card:'#FFFFFF', stroke:'#D3DCE7', panel:'#F1F5F9',
+  text:'#0E1B2A', dim:'#56677A', faint:'#93A2B3',
+  accent:'#0885A8', green:'#128C5E', amber:'#B46A00', red:'#D1453B', speed:'#0E1B2A', speedBlue:'#1D6FD0'
+};
+const NIGHT = {
+  bg:'#0E1217', card:'#171D25', stroke:'#26313D', panel:'#11171E',
+  text:'#E9EFF6', dim:'#8494A6', faint:'#4E5D6E',
+  accent:'#5FD4F0', green:'#5BE49B', amber:'#FFB454', red:'#FF6B6B', speed:'#F3F7FB', speedBlue:'#62B6FF'
+};
+
+const SANS = '"Noto Sans CJK SC","Noto Sans SC",sans-serif';
+const MONO = '"DejaVu Sans Mono","Noto Sans Mono CJK SC",monospace';
+
+let night = qs.get('mode') !== 'day';
+let now = new Date();
+if (qs.get('t')) now = new Date(parseInt(qs.get('t'),10));
+
+const SAMPLE = {
+  carSpeed: qs.get('spd') ? parseFloat(qs.get('spd')) : (night ? 58 : 0),
+  carAge: 1.2,                       // 秒
+  gpsSpeedKmh: 57, gpsFresh: true,
+  driveMs: (42*60 + 17) * 1000,
+  distKm: 12.34,
+  tripMax: 86,
+  todayDriveMs: (2*3600 + 5*60 + 11) * 1000,
+  todayDistKm: 68.42,
+  heading: night ? 123 : 0,
+  headingSrc: qs.get('hsrc') !== null ? parseInt(qs.get('hsrc'),10) : 2,
+  lat: 39.904200, lon: 116.407400, alt: 48.2, acc: 5,
+  gpsEnabled: true, gpsFix: true,
+  lastLat: 39.901234, lastLon: 116.401234, lastAlt: 47.8,
+  busOnline: true, busBound: true,
+  a11yOk: true, overlayOk: true, usageOk: false,
+  modeOverride: qs.get('ovr') ? parseInt(qs.get('ovr'),10) : 0,
+  breakReminderHours: qs.get('remind') ? Math.max(1, parseInt(qs.get('remind'),10) || 2) : 0,
+  sunrise: '06:42', sunset: '17:28',
+  dayMode: !night,
+  // 今日实况（Open-Meteo 样例；?wx=off 看无数据态）
+  weatherOk: qs.get('wx') !== 'off',
+  weatherTime: '08:20',
+  weatherTemp: 8, weatherFeels: 5,
+  weatherCode: qs.get('code') !== null ? parseInt(qs.get('code'),10) : 2,
+  weatherHum: 46, weatherCloud: 35, weatherPrecip: 20,
+  weatherWindDeg: qs.get('wdir') !== null ? parseFloat(qs.get('wdir')) : 45,
+  weatherWindKmh: qs.get('wspd') !== null ? parseFloat(qs.get('wspd')) : 12,
+  weatherMax: 12, weatherMin: 2,
+  weatherPlace: qs.get('place') !== null ? qs.get('place') : '福田区',
+  // GNSS 卫星（?sat=12/18&cn0=34.5 看不同状态）
+  gnssUsed: 12, gnssTotal: 18, gnssBd: 6, gnssGps: 4, gnssGlo: 2, gnssGal: 0, gnssCn0: 34.5
+};
+if (qs.get('sat') !== null){
+  const sp = qs.get('sat').split('/');
+  SAMPLE.gnssUsed = parseInt(sp[0], 10) || 0;
+  SAMPLE.gnssTotal = parseInt(sp[1] || '0', 10) || 0;
+  SAMPLE.gnssCn0 = qs.get('cn0') !== null ? parseFloat(qs.get('cn0')) : 34.5;
+  SAMPLE.gnssBd = Math.ceil(SAMPLE.gnssUsed / 2);
+  SAMPLE.gnssGps = SAMPLE.gnssUsed - SAMPLE.gnssBd;
+  SAMPLE.gnssGlo = 0; SAMPLE.gnssGal = 0;
+}
+if (qs.get('offline') === '1') Object.assign(SAMPLE, {
+  carSpeed:-1, carAge:-1, gpsSpeedKmh:0, gpsFresh:false, heading:null, headingSrc:0,
+  lat:NaN, lon:NaN, alt:NaN, gpsEnabled:false, gpsFix:false, busOnline:false, busBound:false,
+  a11yOk:false, overlayOk:false, driveMs:0, distKm:0, tripMax:0, todayDriveMs:0, todayDistKm:0,
+  weatherOk:false, weatherPlace:'',
+  gnssUsed:0, gnssTotal:0, gnssBd:0, gnssGps:0, gnssGlo:0, gnssGal:0, gnssCn0:NaN
+});
+const PRESS = qs.get('press') ? parseFloat(qs.get('press')) : -1;
+const BANNER = qs.get('banner') === '1';
+const SAVER = qs.get('saver') === '1';
+
+const P = night ? NIGHT : DAY;
+
+function hexA(hex, a){
+  const r = parseInt(hex.slice(1,3),16), g = parseInt(hex.slice(3,5),16), b = parseInt(hex.slice(5,7),16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+function font(px, weight, mono){ return `${weight||400} ${px}px ${mono ? MONO : SANS}`; }
+function text(s, x, y, size, color, weight, align, mono){
+  ctx.fillStyle = color;
+  ctx.font = font(size, weight, mono);
+  ctx.textAlign = align || 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(s, x, y);
+}
+function measure(s, size, weight, mono){
+  ctx.font = font(size, weight, mono);
+  return ctx.measureText(s).width;
+}
+function fitSize(s, maxW, base, weight, mono){
+  const w = measure(s, base, weight, mono);
+  return w <= maxW ? base : base * maxW / w;
+}
+function card(r, fillC, strokeC){
+  ctx.fillStyle = fillC;
+  roundRect(r[0], r[1], r[2]-r[0], r[3]-r[1], 26);
+  ctx.fill();
+  ctx.strokeStyle = strokeC; ctx.lineWidth = 1.5;
+  roundRect(r[0], r[1], r[2]-r[0], r[3]-r[1], 26);
+  ctx.stroke();
+}
+function roundRect(x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x+r, y);
+  ctx.arcTo(x+w, y, x+w, y+h, r);
+  ctx.arcTo(x+w, y+h, x, y+h, r);
+  ctx.arcTo(x, y+h, x, y, r);
+  ctx.arcTo(x, y, x+w, y, r);
+  ctx.closePath();
+}
+
+function pad2(n){ return n < 10 ? '0' + n : '' + n; }
+function fmtDuration(ms){
+  const s = Math.max(0, Math.floor(ms/1000));
+  return pad2(Math.floor(s/3600)) + ':' + pad2(Math.floor(s%3600/60)) + ':' + pad2(s%60);
+}
+
+// ================= 车速卡 =================
+function drawSpeedCard(){
+  card([442,104,838,692], P.card, P.stroke);
+  text('车速', 474, 158, 26, P.dim, 500, 'left');
+
+  const carKeep = SAMPLE.carSpeed >= 0;
+  let spd = '--', have = false, fresh = false, srcTag, srcColor, ageStr;
+  if (carKeep){
+    have = true; fresh = SAMPLE.carAge <= 3;
+    const v = Math.round(SAMPLE.carSpeed);
+    spd = String(v);
+    srcTag = fresh ? '车辆总线 · CAN' : '车辆总线 · 滞留';
+    srcColor = fresh ? P.green : P.amber;
+    ageStr = fresh ? `更新 ${Math.max(0, Math.round(SAMPLE.carAge))} 秒前` : `数据滞留 ${Math.round(SAMPLE.carAge)} 秒`;
+  } else {
+    srcTag = '无车速数据'; srcColor = P.faint;
+    ageStr = SAMPLE.busBound ? '已连接车辆总线 · 等待车速' : '车辆总线未连接';
+  }
+  text(srcTag, 808, 156, 17, srcColor, 500, 'right');
+
+  const spdSize = have ? fitSize(spd, 330, 200, 300) : 150;
+  // 车速区间色：0–50 蓝、51–100 绿、101–125 橙、126+ 红（按显示整数）
+  const shownSpd = have ? Math.round(SAMPLE.carSpeed) : -1;
+  const rangeColor = shownSpd <= 50 ? P.speedBlue : shownSpd <= 100 ? P.green : shownSpd <= 125 ? P.amber : P.red;
+  text(spd, 640, 414, spdSize, have ? (fresh ? rangeColor : hexA(rangeColor, .55)) : P.faint, 300, 'center');
+  text('km/h', 640, 458, 30, P.dim, 500, 'center');
+  text(ageStr, 640, 494, 18, P.faint, 400, 'center', true);
+
+  ctx.strokeStyle = P.stroke; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(474, 516); ctx.lineTo(808, 516); ctx.stroke();
+
+  // 本次行程：行驶时间 / 里程
+  text('行驶时间', 474, 548, 18, P.dim, 500, 'left');
+  const tStr = fmtDuration(SAMPLE.driveMs);
+  const tSize = fitSize(tStr, 168, 34, 700, true);
+  text(tStr, 474, 596, tSize, P.text, 700, 'left', true);
+
+  text('行驶里程', 666, 548, 18, P.dim, 500, 'left');
+  const dStr = SAMPLE.distKm.toFixed(2);
+  const dSize = fitSize(dStr, 96, 34, 700, true);
+  text(dStr, 666, 596, dSize, P.text, 700, 'left', true);
+  const dw = measure(dStr, dSize, 700, true);
+  text('km', 666 + dw + 6, 596, 18, P.dim, 500, 'left');
+
+  // 本次均速 / 最高车速
+  const avgStr = SAMPLE.driveMs >= 10000 ? Math.min(999, SAMPLE.distKm / (SAMPLE.driveMs / 3600000)).toFixed(0) + ' km/h' : '-- km/h';
+  const maxStr = SAMPLE.tripMax > 0.5 ? SAMPLE.tripMax.toFixed(0) + ' km/h' : '-- km/h';
+  text(`均速 ${avgStr} · 最高 ${maxStr}`, 474, 630, 16, P.dim, 500, 'left');
+
+  // 今日行程（跨重启保留，跨天清零）
+  text(`今日 ${fmtDuration(SAMPLE.todayDriveMs)} · ${SAMPLE.todayDistKm.toFixed(2)} km`, 474, 655, 16, P.dim, 500, 'left');
+
+  text('长按此区域 1.2 秒 · 清零行程', 640, 681, 13, P.faint, 500, 'center');
+}
+
+// ================= 方位角卡 =================
+const DIRS = ['北','东北','东','东南','南','西南','西','西北'];
+function dirName(d){
+  const n = ((d % 360) + 360) % 360;
+  return DIRS[Math.round(n / 45) & 7];
+}
+// ================= 方位角 + 位置卡（左列，占 1/3 版面） =================
+function drawCompassPosCard(){
+  card([28,104,424,692], P.card, P.stroke);
+  text('方位角', 56, 150, 24, P.dim, 500, 'left');
+  const srcTag = SAMPLE.headingSrc === 2 ? 'GPS 航向' : SAMPLE.headingSrc === 1 ? '电子罗盘' : '无方向数据';
+  text(srcTag, 396, 148, 16, SAMPLE.headingSrc === 0 ? P.faint : P.dim, 500, 'right');
+
+  const cx = 226, cy = 337, R = 123;
+  const hasH = SAMPLE.heading !== null && SAMPLE.heading !== undefined;
+  const h = hasH ? SAMPLE.heading : 0;
+
+  // 当前方位名：放在罗盘正上方
+  if (hasH){
+    text(dirName(h), cx, 178, 24, P.text, 700, 'center');
+  } else {
+    text('无法获取方向', cx, 178, 18, P.faint, 500, 'center');
+  }
+
+  ctx.fillStyle = P.panel;
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = P.stroke; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI*2); ctx.stroke();
+
+  // 表盘随航向整体旋转：当前朝向永远在正上方
+  const spin = hasH ? -h : 0;
+  for (let deg = 0; deg < 360; deg += 15){
+    const major = deg % 90 === 0, mid = deg % 45 === 0;
+    const len = major ? 16 : mid ? 11 : 6;
+    ctx.save();
+    ctx.translate(cx, cy); ctx.rotate((spin + deg) * Math.PI / 180);
+    ctx.strokeStyle = P.faint;
+    ctx.lineWidth = major ? 2.5 : mid ? 2 : 1.5;
+    ctx.lineCap = 'butt';
+    ctx.beginPath(); ctx.moveTo(0, -R + 8); ctx.lineTo(0, -R + 8 + len); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.lineCap = 'butt';
+
+  // 四向单字标注放到罗盘外圈：随航向绕盘心旋转，文字本身始终水平正放
+  const DIR_LABELS = ['北', '东', '南', '西'];
+  const lr = 141;
+  for (let i = 0; i < 4; i++){
+    const a = (spin + i * 90) * Math.PI / 180;
+    const lx = cx + Math.sin(a) * lr, ly = cy - Math.cos(a) * lr;
+    text(DIR_LABELS[i], lx, ly + 7, 22, i === 0 ? P.red : P.dim, 700, 'center');
+  }
+
+  // 四向对应度数（0°/90°/180°/270°）留在盘内：与外圈方位字同步绕盘心旋转，文字水平正放
+  const DEG_LABELS = ['0°', '90°', '180°', '270°'];
+  const dr = 80;
+  for (let i = 0; i < 4; i++){
+    const a = (spin + i * 90) * Math.PI / 180;
+    const lx = cx + Math.sin(a) * dr, ly = cy - Math.cos(a) * dr;
+    text(DEG_LABELS[i], lx, ly + 6, 15, i === 0 ? P.red : P.dim, 500, 'center', true);
+  }
+
+  // 顶部固定基准标（移到盘内）：当前朝向永远指向它
+  ctx.fillStyle = hasH ? P.accent : P.faint;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - R + 9); ctx.lineTo(cx - 9, cy - R + 25); ctx.lineTo(cx + 9, cy - R + 25);
+  ctx.closePath(); ctx.fill();
+
+  const hStr = hasH ? String(Math.round(((h % 360) + 360) % 360) % 360).padStart(3, '0') + '°' : '--°';
+  text(hStr, cx, cy + 13, 38, hasH ? P.text : P.faint, 700, 'center', true);
+
+  // ---------- 下半：GPS 分栏网格（与 DashView 方案 B 一致：无底板，细线分格） ----------
+  const hasFix = SAMPLE.gpsFix;
+  const hasLast = !isNaN(SAMPLE.lastLat) && !isNaN(SAMPLE.lastLon);
+  const show = hasFix || hasLast;
+
+  ctx.strokeStyle = P.stroke; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(56, 496); ctx.lineTo(396, 496); ctx.stroke();
+
+  let status, sc;
+  if (!SAMPLE.gpsEnabled){ status = 'GPS 已关闭'; sc = P.red; }
+  else if (hasFix){ status = `已定位 · ±${SAMPLE.acc}m`; sc = P.green; }
+  else if (hasLast){ status = '上次位置 · 等待定位'; sc = P.amber; }
+  else { status = '等待定位…'; sc = P.amber; }
+  text('GPS 定位', 56, 523, 16, P.dim, 500, 'left');
+  const stSize = fitSize(status, 210, 15, 500, false);
+  const stW = measure(status, stSize, 500, false);
+  text(status, 396, 523, stSize, sc, 500, 'right');
+  ctx.fillStyle = sc;
+  ctx.beginPath(); ctx.arc(396 - stW - 11, 518, 4, 0, Math.PI * 2); ctx.fill();
+
+  // 网格线：竖线 x=232（y 522–601）+ 横线 y=608
+  ctx.strokeStyle = P.stroke; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(232, 538); ctx.lineTo(232, 617); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(56, 624); ctx.lineTo(396, 624); ctx.stroke();
+
+  // 左格：卫星
+  text('卫星', 56, 560, 13, P.faint, 500, 'left');
+  const hasGnss = SAMPLE.gnssTotal > 0 && !isNaN(SAMPLE.gnssUsed);
+  const satV = hasGnss ? `${SAMPLE.gnssUsed}/${SAMPLE.gnssTotal}` : '--';
+  text(satV, 56, 594, 30, hasGnss && SAMPLE.gnssUsed > 0 ? P.text : P.faint, 700, 'left', true);
+  const satW = measure(satV, 30, 700, true);
+  let barLevel = 0;
+  if (hasGnss && SAMPLE.gnssUsed > 0 && !isNaN(SAMPLE.gnssCn0)){
+    const cn = SAMPLE.gnssCn0;
+    barLevel = cn >= 40 ? 5 : cn >= 36 ? 4 : cn >= 32 ? 3 : cn >= 28 ? 2 : 1;
+  }
+  const barOn = barLevel <= 0 ? P.faint : barLevel <= 2 ? P.amber : P.green;
+  const barX = 56 + Math.min(satW + 12, 116);
+  for (let i = 0; i < 5; i++){
+    const bh = 7 + i * 4;
+    ctx.fillStyle = i < barLevel ? barOn : P.stroke;
+    roundRect(barX + i * 9, 594 - bh, 5, bh, 1.5); ctx.fill();
+  }
+  let constStr = '';
+  if (hasGnss && SAMPLE.gnssUsed > 0){
+    const parts = [];
+    if (SAMPLE.gnssBd > 0) parts.push(`北斗 ${SAMPLE.gnssBd}`);
+    if (SAMPLE.gnssGps > 0) parts.push(`GPS ${SAMPLE.gnssGps}`);
+    if (parts.length === 0 && SAMPLE.gnssGlo > 0) parts.push(`GLONASS ${SAMPLE.gnssGlo}`);
+    if (parts.length === 0 && SAMPLE.gnssGal > 0) parts.push(`Galileo ${SAMPLE.gnssGal}`);
+    constStr = parts.join(' · ');
+  }
+  if (constStr) text(constStr, 56, 615, fitSize(constStr, 158, 13, 500, false), P.dim, 500, 'left');
+
+  // 右格：海拔
+  const altV = hasFix ? SAMPLE.alt : SAMPLE.lastAlt;
+  const hasAlt = show && !isNaN(altV);
+  const alt = hasAlt ? `${altV.toFixed(1)} m` : '--';
+  const vc = hasFix ? P.text : hasLast ? P.dim : P.faint;
+  text('海拔', 254, 560, 13, P.faint, 500, 'left');
+  text(alt, 254, 594, fitSize(alt, 142, 30, 700, true), vc, 700, 'left', true);
+  if (hasGnss && SAMPLE.gnssUsed > 0 && !isNaN(SAMPLE.gnssCn0)){
+    text(`信号 ${Math.round(SAMPLE.gnssCn0)} dB`, 254, 615, 13, P.dim, 500, 'left', true);
+  } else if (hasGnss){
+    text('信号 --', 254, 615, 13, P.dim, 500, 'left', true);
+  }
+
+  // 底部：北纬 ｜ 东经 两栏并排
+  const latV = hasFix ? SAMPLE.lat : SAMPLE.lastLat;
+  const lonV = hasFix ? SAMPLE.lon : SAMPLE.lastLon;
+  const lat = show ? `${latV >= 0 ? '北纬' : '南纬'} ${Math.abs(latV).toFixed(2)}°` : '--';
+  const lon = show ? `${lonV >= 0 ? '东经' : '西经'} ${Math.abs(lonV).toFixed(2)}°` : '--';
+  text(lat, 56, 666, fitSize(lat, 160, 21, 700, true), vc, 700, 'left', true);
+  text(lon, 254, 666, fitSize(lon, 142, 21, 700, true), vc, 700, 'left', true);
+}
+
+// ================= 农历（1900–2100 查表，与 Java Lunar.java 同表同算法） =================
+const LUNAR_INFO = [
+0x04bd8,0x04ae0,0x0a570,0x054d5,0x0d260,0x0d950,0x16554,0x056a0,0x09ad0,0x055d2,
+0x04ae0,0x0a5b6,0x0a4d0,0x0d250,0x1d255,0x0b540,0x0d6a0,0x0ada2,0x095b0,0x14977,
+0x04970,0x0a4b0,0x0b4b5,0x06a50,0x06d40,0x1ab54,0x02b60,0x09570,0x052f2,0x04970,
+0x06566,0x0d4a0,0x0ea50,0x06e95,0x05ad0,0x02b60,0x186e3,0x092e0,0x1c8d7,0x0c950,
+0x0d4a0,0x1d8a6,0x0b550,0x056a0,0x1a5b4,0x025d0,0x092d0,0x0d2b2,0x0a950,0x0b557,
+0x06ca0,0x0b550,0x15355,0x04da0,0x0a5b0,0x14573,0x052b0,0x0a9a8,0x0e950,0x06aa0,
+0x0aea6,0x0ab50,0x04b60,0x0aae4,0x0a570,0x05260,0x0f263,0x0d950,0x05b57,0x056a0,
+0x096d0,0x04dd5,0x04ad0,0x0a4d0,0x0d4d4,0x0d250,0x0d558,0x0b540,0x0b6a0,0x195a6,
+0x095b0,0x049b0,0x0a974,0x0a4b0,0x0b27a,0x06a50,0x06d40,0x0af46,0x0ab60,0x09570,
+0x04af5,0x04970,0x064b0,0x074a3,0x0ea50,0x06b58,0x055c0,0x0ab60,0x096d5,0x092e0,
+0x0c960,0x0d954,0x0d4a0,0x0da50,0x07552,0x056a0,0x0abb7,0x025d0,0x092d0,0x0cab5,
+0x0a950,0x0b4a0,0x0baa4,0x0ad50,0x055d9,0x04ba0,0x0a5b0,0x15176,0x052b0,0x0a930,
+0x07954,0x06aa0,0x0ad50,0x05b52,0x04b60,0x0a6e6,0x0a4e0,0x0d260,0x0ea65,0x0d530,
+0x05aa0,0x076a3,0x096d0,0x04afb,0x04ad0,0x0a4d0,0x1d0b6,0x0d250,0x0d520,0x0dd45,
+0x0b5a0,0x056d0,0x055b2,0x049b0,0x0a577,0x0a4b0,0x0aa50,0x1b255,0x06d20,0x0ada0,
+0x14b63,0x09370,0x049f8,0x04970,0x064b0,0x168a6,0x0ea50,0x06b20,0x1a6c4,0x0aae0,
+0x0a2e0,0x0d2e3,0x0c960,0x0d557,0x0d4a0,0x0da50,0x05d55,0x056a0,0x0a6d0,0x055d4,
+0x052d0,0x0a9b8,0x0a950,0x0b4a0,0x0b6a6,0x0ad50,0x055a0,0x0aba4,0x0a5b0,0x052b0,
+0x0b273,0x06930,0x07337,0x06aa0,0x0ad50,0x14b55,0x04b60,0x0a570,0x054e4,0x0d160,
+0x0e968,0x0d520,0x0daa0,0x16aa6,0x056d0,0x04ae0,0x0a9d4,0x0a2d0,0x0d150,0x0f252,
+0x0d520];
+const LUNAR_MONTHS = ['正','二','三','四','五','六','七','八','九','十','十一','十二'];
+const LUNAR_TENS = ['初','十','廿'];
+function lunarLeapMonth(y){ return LUNAR_INFO[y - 1900] & 0xf; }
+function lunarLeapDays(y){
+  if (lunarLeapMonth(y) === 0) return 0;
+  return (LUNAR_INFO[y - 1900] & 0x10000) ? 30 : 29;
+}
+function lunarMonthDays(y, m){ return ((LUNAR_INFO[y - 1900] >> (16 - m)) & 1) ? 30 : 29; }
+function lunarYearDays(y){
+  let sum = 348;
+  for (let i = 0x8000; i > 0x8; i >>= 1){
+    if (LUNAR_INFO[y - 1900] & i) sum++;
+  }
+  return sum + lunarLeapDays(y);
+}
+function lunarDayName(d){
+  if (d === 20) return '二十';
+  if (d === 30) return '三十';
+  const t = Math.floor((d - 1) / 10), o = (d - 1) % 10 + 1;
+  return LUNAR_TENS[t] + (o === 10 ? '十' : '一二三四五六七八九'[o - 1]);
+}
+function lunarDayText(dt){
+  const y = dt.getFullYear();
+  if (y < 1900 || y > 2100) return '';
+  let offset = Math.round((Date.UTC(y, dt.getMonth(), dt.getDate()) - Date.UTC(1900, 0, 31)) / 86400000);
+  if (offset < 0) return '';
+  let ly = 1900;
+  while (ly < 2100){
+    const yd = lunarYearDays(ly);
+    if (offset < yd) break;
+    offset -= yd; ly++;
+  }
+  const leap = lunarLeapMonth(ly);
+  for (let pos = 1; pos <= 13; pos++){
+    let rm, ld, isLeap = false;
+    if (leap !== 0 && pos === leap + 1){ isLeap = true; rm = leap; ld = lunarLeapDays(ly); }
+    else { rm = (leap === 0 || pos <= leap) ? pos : pos - 1; ld = lunarMonthDays(ly, rm); }
+    if (offset < ld){
+      return `农历${isLeap ? '闰' : ''}${LUNAR_MONTHS[rm - 1]}月${lunarDayName(offset + 1)}`;
+    }
+    offset -= ld;
+  }
+  return '';
+}
+
+// ================= 时钟卡（右列上） =================
+const WEEK = ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];
+function drawClockCard(){
+  card([856,104,1252,300], P.card, P.stroke);
+  text('时间', 884, 144, 22, P.dim, 500, 'left');
+  text('本地时间', 1224, 142, 14, P.faint, 500, 'right');
+
+  const clock = pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ':' + pad2(now.getSeconds());
+  const sz = fitSize(clock, 340, 58, 700, true);
+  text(clock, 884, 222, sz, P.text, 700, 'left', true);
+
+  let date = `${now.getFullYear()}-${pad2(now.getMonth()+1)}-${pad2(now.getDate())}  ${WEEK[now.getDay()]}`;
+  const lunar = lunarDayText(now);
+  if (lunar) date += ` · ${lunar}`;
+  text(date, 884, 270, fitSize(date, 340, 19, 500), P.dim, 500, 'left');
+}
+
+// ================= 今日实况卡（右列下，时间模块下方） =================
+const WMO = {
+  0:'晴', 1:'晴间多云', 2:'多云', 3:'阴', 45:'雾', 48:'雾',
+  51:'毛毛雨', 53:'毛毛雨', 55:'毛毛雨', 56:'冻毛毛雨', 57:'冻毛毛雨',
+  61:'小雨', 63:'中雨', 65:'大雨', 66:'冻雨', 67:'冻雨',
+  71:'小雪', 73:'中雪', 75:'大雪', 77:'米雪', 80:'小阵雨', 81:'阵雨', 82:'强阵雨',
+  85:'小阵雪', 86:'大阵雪', 95:'雷阵雨', 96:'雷暴冰雹', 99:'雷暴冰雹'
+};
+const WIND_DIRS = ['北风','东北风','东风','东南风','南风','西南风','西风','西北风'];
+function windName(deg){ return WIND_DIRS[Math.round((((deg % 360) + 360) % 360) / 45) & 7]; }
+function windLevel(kmh){
+  if (isNaN(kmh) || kmh < 1) return 0;
+  let b = Math.round(Math.pow((kmh / 3.6) / 0.836, 2 / 3));
+  return Math.max(0, Math.min(12, b));
+}
+function weatherIconType(code){
+  if (code < 0) return 0;
+  if (code === 0) return 1;
+  if (code === 1 || code === 2) return 2;
+  if (code === 3) return 3;
+  if (code === 45 || code === 48) return 4;
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 6;
+  if (code >= 95) return 7;
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return 5;
+  return 3;
+}
+function drawCloud(cx, cy, k, color){
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.arc(cx - 10*k, cy + 2*k, 10*k, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx + 2*k, cy - 4*k, 13*k, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx + 14*k, cy + 3*k, 9*k, 0, Math.PI*2); ctx.fill();
+  ctx.fillRect(cx - 20*k, cy + 2*k, 42*k, 10*k);
+}
+function drawWeatherIcon(cx, cy, code){
+  const type = weatherIconType(code);
+  const cSun = P.amber, cAccent = P.accent, cCloud = P.dim, cFaint = P.faint;
+  if (type === 0){
+    ctx.strokeStyle = cFaint; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(cx, cy, 22, 0, Math.PI*2); ctx.stroke();
+    return;
+  }
+  if (type === 1){
+    ctx.fillStyle = cSun;
+    ctx.beginPath(); ctx.arc(cx, cy, 12, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = cSun; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    for (let i = 0; i < 8; i++){
+      const a = i * 45 * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a);
+      ctx.beginPath(); ctx.moveTo(cx + cs*18, cy + sn*18); ctx.lineTo(cx + cs*25, cy + sn*25); ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+    return;
+  }
+  if (type === 2){
+    ctx.fillStyle = cSun;
+    ctx.beginPath(); ctx.arc(cx + 10, cy - 11, 10, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = cSun; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+    for (let i = 0; i < 8; i++){
+      const a = i * 45 * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a);
+      ctx.beginPath();
+      ctx.moveTo(cx + 10 + cs*14, cy - 11 + sn*14);
+      ctx.lineTo(cx + 10 + cs*19, cy - 11 + sn*19);
+      ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+    drawCloud(cx - 5, cy + 5, 1, cCloud);
+    return;
+  }
+  if (type === 3){ drawCloud(cx, cy, 1, cCloud); return; }
+  if (type === 4){
+    ctx.strokeStyle = cCloud; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    for (let i = -1; i <= 1; i++){
+      ctx.beginPath(); ctx.moveTo(cx - 24, cy + i*11); ctx.lineTo(cx + 24, cy + i*11); ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+    return;
+  }
+  drawCloud(cx, cy - 6, 1, cCloud);
+  if (type === 5){
+    ctx.strokeStyle = cAccent; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+    for (let i = -1; i <= 1; i++){
+      ctx.beginPath(); ctx.moveTo(cx + i*13 - 1, cy + 12); ctx.lineTo(cx + i*13 - 6, cy + 24); ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+  } else if (type === 6){
+    ctx.fillStyle = cAccent;
+    for (let i = -1; i <= 1; i++){
+      ctx.beginPath(); ctx.arc(cx + i*13, cy + 17, 3.5, 0, Math.PI*2); ctx.fill();
+    }
+  } else if (type === 7){
+    ctx.fillStyle = cSun;
+    ctx.beginPath();
+    ctx.moveTo(cx + 3, cy + 8); ctx.lineTo(cx - 8, cy + 22); ctx.lineTo(cx - 1, cy + 22);
+    ctx.lineTo(cx - 5, cy + 34); ctx.lineTo(cx + 10, cy + 17); ctx.lineTo(cx + 2, cy + 17);
+    ctx.closePath(); ctx.fill();
+  }
+}
+function weatherCell(x, y, label, value, valueSize, vc, mono){
+  text(label, x, y, 14, P.faint, 500, 'left');
+  text(value, x, y + 32, valueSize, vc, mono ? 700 : 500, 'left', !!mono);
+}
+function drawWeatherCard(){
+  card([856,316,1252,692], P.card, P.stroke);
+  const ok = SAMPLE.weatherOk;
+  const place = (SAMPLE.weatherPlace || '').trim();
+  const wTitle = place ? `${place} 天气实况` : '天气实况';
+  text(wTitle, 884, 358, fitSize(wTitle, 230, 22, 500), P.dim, 500, 'left');
+  let status, sc;
+  const wxHasPos = SAMPLE.gpsFix || (!isNaN(SAMPLE.lastLat) && !isNaN(SAMPLE.lastLon));
+  if (ok){ status = '更新于 ' + SAMPLE.weatherTime; sc = P.green; }
+  else if (!wxHasPos){ status = '等待定位'; sc = P.amber; }
+  else { status = '获取中…'; sc = P.faint; }
+  text(status, 1224, 356, 14, sc, 500, 'right');
+
+  drawWeatherIcon(916, 424, ok ? SAMPLE.weatherCode : -1);
+
+  const tempStr = ok ? `${Math.round(SAMPLE.weatherTemp)}°` : '--°';
+  text(tempStr, 962, 452, 72, ok ? P.text : P.faint, 300, 'left');
+
+  const cond = ok ? (WMO[SAMPLE.weatherCode] || '未知') : '无实况数据';
+  text(cond, 1224, 424, 24, ok ? P.text : P.faint, 700, 'right');
+  const feels = ok ? `体感 ${Math.round(SAMPLE.weatherFeels)}°` : '体感 --';
+  text(feels, 1224, 452, 15, P.dim, 500, 'right');
+
+  ctx.strokeStyle = P.stroke; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(884, 482); ctx.lineTo(1224, 482); ctx.stroke();
+
+  const range = ok ? `今日 最高 ${Math.round(SAMPLE.weatherMax)}° · 最低 ${Math.round(SAMPLE.weatherMin)}°` : '今日 最高 --° · 最低 --°';
+  text(range, 884, 516, 17, ok ? P.text : P.faint, 500, 'left');
+  const pop = ok ? `降水概率 ${SAMPLE.weatherPrecip}%` : '降水概率 --';
+  text(pop, 1224, 516, 15, ok ? P.dim : P.faint, 500, 'right');
+
+  const vc = ok ? P.text : P.faint;
+  const hum = ok ? `${SAMPLE.weatherHum}%` : '--';
+  const wind = ok ? `${windName(SAMPLE.weatherWindDeg)} ${windLevel(SAMPLE.weatherWindKmh)} 级` : '--';
+  const cloud = ok ? `${SAMPLE.weatherCloud}%` : '--';
+  const popV = ok ? `${SAMPLE.weatherPrecip}%` : '--';
+  weatherCell(884, 556, '湿度', hum, 24, vc, true);
+  weatherCell(1060, 556, '风', wind, 20, vc, false);
+  weatherCell(884, 618, '云量', cloud, 24, vc, true);
+  weatherCell(1060, 618, '降水概率', popV, 24, vc, true);
+}
+
+// ================= 顶部状态栏 =================
+// 顶栏 Logo：与 APK 同一张去白底位图；夜间压暗 0.60 防眩光，日间全亮
+const logoImg = new Image();
+let logoReady = false;
+logoImg.onload = () => { logoReady = true; draw(); };
+logoImg.src = 'logo_chevy.png';
+function drawLogo(){
+  if (!logoReady) return;
+  const w = 140, h = w * logoImg.naturalHeight / logoImg.naturalWidth;
+  ctx.save();
+  ctx.filter = `brightness(${night ? 0.60 : 1.0})`;
+  ctx.drawImage(logoImg, 44, 56 - h / 2, w, h);
+  ctx.restore();
+}
+
+function chip(x, cy, label, size, dotColor, icon, iconColor){
+  const h = 40, padL = 16, padR = 16;
+  const tw = measure(label, size, 500);
+  const lead = icon > 0 ? 24 : (dotColor ? 16 : 0);
+  const w = padL + lead + tw + padR;
+
+  ctx.fillStyle = P.panel;
+  roundRect(x, cy - h/2, w, h, h/2); ctx.fill();
+  ctx.strokeStyle = P.stroke; ctx.lineWidth = 1.5;
+  roundRect(x, cy - h/2, w, h, h/2); ctx.stroke();
+
+  const ix = x + padL;
+  if (icon === 1){
+    ctx.fillStyle = iconColor;
+    ctx.beginPath(); ctx.arc(ix + 6, cy, 5, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = iconColor; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    for (let i = 0; i < 8; i++){
+      const a = i * 45 * Math.PI / 180;
+      ctx.beginPath();
+      ctx.moveTo(ix + 6 + Math.cos(a)*8, cy + Math.sin(a)*8);
+      ctx.lineTo(ix + 6 + Math.cos(a)*12, cy + Math.sin(a)*12);
+      ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+  } else if (icon === 2){
+    ctx.fillStyle = iconColor;
+    ctx.beginPath(); ctx.arc(ix + 6, cy, 8, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = P.panel;
+    ctx.beginPath(); ctx.arc(ix + 10, cy - 3, 7, 0, Math.PI*2); ctx.fill();
+  } else if (dotColor){
+    ctx.fillStyle = dotColor;
+    ctx.beginPath(); ctx.arc(ix + 4, cy, 4.5, 0, Math.PI*2); ctx.fill();
+  }
+  text(label, x + padL + lead, cy + size * 0.36, size, P.dim, 500, 'left');
+  return x + w + 12;
+}
+
+function drawTopBar(){
+  drawLogo();
+
+  let x = 214;
+  let dot, s;
+  if (SAMPLE.busOnline){ dot = P.green; s = '车辆总线 · 已连接'; }
+  else if (SAMPLE.busBound){ dot = P.amber; s = '车辆总线 · 等待数据'; }
+  else { dot = P.red; s = '车辆总线 · 未连接'; }
+  x = chip(x, 56, s, 19, dot, 0, null);
+
+  if (!SAMPLE.gpsEnabled){ dot = P.red; s = 'GPS · 未开启'; }
+  else if (SAMPLE.gpsFix){ dot = P.green; s = 'GPS · 已定位'; }
+  else { dot = P.amber; s = 'GPS · 定位中'; }
+  x = chip(x, 56, s, 19, dot, 0, null);
+
+  const ready = SAMPLE.overlayOk && (SAMPLE.a11yOk || SAMPLE.usageOk);
+  x = chip(x, 56, ready ? '自动启动 · 已就绪' : '自动启动 · 点击授权', 19, ready ? P.green : P.amber, 0, null);
+
+  let icon, iconColor;
+  if (SAMPLE.modeOverride === 1){ s = '日间模式 · 手动'; icon = 1; iconColor = P.amber; }
+  else if (SAMPLE.modeOverride === 2){ s = '夜间模式 · 手动'; icon = 2; iconColor = P.accent; }
+  else {
+    s = SAMPLE.dayMode ? `日间模式 · 日落 ${SAMPLE.sunset}` : `夜间模式 · 日出 ${SAMPLE.sunrise}`;
+    icon = SAMPLE.dayMode ? 1 : 2;
+    iconColor = SAMPLE.dayMode ? P.amber : P.accent;
+  }
+  chip(x, 56, s, 19, null, icon, iconColor);
+}
+
+// ================= 叠加层：清零进度环 / 提示条 / 屏保 =================
+function drawPressRing(prog){
+  const cx = 640, cy = 352, r = 54;
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.fillRect(0, 0, 1280, 720);
+  ctx.fillStyle = hexA(P.card, 0.95);
+  ctx.beginPath(); ctx.arc(cx, cy, r + 14, 0, Math.PI * 2); ctx.fill();
+
+  ctx.strokeStyle = hexA(P.dim, 0.35); ctx.lineWidth = 8; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+  if (prog > 0){
+    ctx.strokeStyle = P.accent;
+    ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.max(0.035, Math.PI * 2 * prog)); ctx.stroke();
+  }
+  ctx.lineCap = 'butt';
+  text('清零', cx, cy + 9, 26, P.text, 700, 'center');
+  text('继续按住清零 · 松手取消', cx, cy + r + 42, 17, P.dim, 500, 'center');
+}
+function drawBanner(){
+  const s = '行程已清零', size = 19;
+  const tw = measure(s, size, 500);
+  const w = tw + 60, h = 38, cx = 640, cy = 681;
+  ctx.fillStyle = P.accent;
+  roundRect(cx - w / 2, cy - h / 2, w, h, h / 2); ctx.fill();
+  text(s, cx, cy + size * 0.36, size, night ? '#06151B' : '#FFFFFF', 500, 'center');
+}
+function drawSaver(){
+  const hm = pad2(now.getHours()) + ':' + pad2(now.getMinutes());
+  const ss = ':' + pad2(now.getSeconds());
+  const date = `${now.getFullYear()}-${pad2(now.getMonth()+1)}-${pad2(now.getDate())}  ${WEEK[now.getDay()]}`;
+  const hmSize = 170, ssSize = 54;
+  const wHm = measure(hm, hmSize, 300);
+  const wSs = measure(ss, ssSize, 400, true);
+  const total = wHm + 10 + wSs;
+  const startX = 640 - total / 2;
+  text(hm, startX, 398, hmSize, '#E9EFF6', 300, 'left');
+  text(ss, startX + wHm + 10, 398, ssSize, '#8494A6', 400, 'left', true);
+  text(date, 640, 468, 28, '#8494A6', 500, 'center');
+  text('轻触屏幕唤醒', 640, 678, 16, '#4E5D6E', 500, 'center');
+}
+
+// 连续驾驶提醒弹窗（与 DashView.drawBreakDialog 同布局）
+function drawBreakDialog(){
+  const hours = Math.max(1, SAMPLE.breakReminderHours);
+  ctx.fillStyle = night ? 'rgba(0,0,0,0.72)' : 'rgba(16,24,36,0.60)';
+  ctx.fillRect(0, 0, 1280, 720);
+
+  ctx.fillStyle = P.card;
+  roundRect(330, 162, 620, 396, 28); ctx.fill();
+  ctx.strokeStyle = hexA(P.amber, 0.9); ctx.lineWidth = 2.5;
+  roundRect(330, 162, 620, 396, 28); ctx.stroke();
+
+  ctx.fillStyle = hexA(P.amber, 0.16);
+  ctx.beginPath(); ctx.arc(640, 238, 36, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = P.amber; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(640, 238, 36, 0, Math.PI*2); ctx.stroke();
+  text('!', 640, 254, 46, P.amber, 700, 'center');
+
+  text('连续驾驶提醒', 640, 310, 24, P.dim, 500, 'center');
+  text(`已连续驾驶 ${hours} 小时`, 640, 380, 46, P.text, 700, 'center');
+  text('请注意休息，避免疲劳驾驶', 640, 428, 22, P.dim, 500, 'center');
+
+  ctx.strokeStyle = P.stroke; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(390, 464); ctx.lineTo(890, 464); ctx.stroke();
+  text('点击屏幕任意位置关闭', 640, 508, 19, P.amber, 500, 'center');
+}
+
+function draw(){
+  if (SAVER){
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, 1280, 720);
+    drawSaver();
+    return;
+  }
+  ctx.fillStyle = P.bg;
+  ctx.fillRect(0, 0, 1280, 720);
+  drawCompassPosCard();
+  drawSpeedCard();
+  drawClockCard();
+  drawWeatherCard();
+  drawTopBar();
+  if (PRESS >= 0) drawPressRing(Math.min(1, PRESS));
+  if (BANNER) drawBanner();
+  if (SAMPLE.breakReminderHours > 0) drawBreakDialog();
+}
+
+// 自适应窗口缩放显示
+function fitCanvas(){
+  const s = Math.min(innerWidth / 1280, innerHeight / 720);
+  cv.style.width = (1280 * s) + 'px';
+  cv.style.height = (720 * s) + 'px';
+}
+addEventListener('resize', fitCanvas);
+fitCanvas();
+
+if (!qs.get('t')) {
+  setInterval(() => { now = new Date(); draw(); }, 1000);
+}
+draw();
+
+// 提醒弹窗：点击画布任意位置关闭（预览交互）
+cv.addEventListener('pointerdown', (e) => {
+  if (SAMPLE.breakReminderHours > 0){
+    SAMPLE.breakReminderHours = 0;
+    e.stopImmediatePropagation();
+    draw();
+  }
+}, true);
+
+if (!qs.get('mode')) {
+  cv.addEventListener('click', () => {
+    night = !night;
+    location.search = '?mode=' + (night ? 'night' : 'day');
+  });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">雪佛兰仪表</string>
+    <string name="a11y_label">雪佛兰仪表 · 主界面守护</string>
+    <string name="a11y_desc">用于识别车机是否停留在主界面（持续 10 分钟后自动打开全屏仪表盘）。仅读取当前前台窗口的包名，不读取、不保存任何屏幕内容。</string>
+</resources>

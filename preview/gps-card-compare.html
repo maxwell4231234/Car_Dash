@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<title>GPS 卡片 · 两版风格对比</title>
+<style>
+  html{background:#070A0E}
+  html,body{margin:0;color:#E9EFF6;font-family:"Noto Sans CJK SC","Noto Sans SC",sans-serif}
+  html.day,body.day{background:#DDE5EE;color:#0E1B2A}
+  .page{width:940px;margin:0 auto;padding:26px 0 18px;box-sizing:border-box}
+  .cols{display:flex;gap:28px;justify-content:center;align-items:flex-start}
+  .col{width:396px}
+  .head{height:58px;margin-bottom:12px}
+  .tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:1px;padding:2px 8px;border-radius:6px;background:rgba(95,212,240,.14);color:#5FD4F0;margin-right:8px;vertical-align:2px}
+  body.day .tag{background:rgba(8,133,168,.12);color:#0885A8}
+  .name{font-size:21px;font-weight:700;display:inline}
+  .desc{font-size:12.5px;line-height:1.45;color:#8494A6;margin-top:5px}
+  body.day .desc{color:#56677A}
+  canvas{display:block;width:396px;height:588px}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="cols">
+    <div class="col">
+      <div class="head">
+        <span class="tag">方案 A</span><span class="name">卫星仪表舱</span>
+        <div class="desc">保留内嵌底板 + 左侧状态色条；卫星数当主角（大号 12/18 + 立柱式信号条），位置三行等宽左对齐。</div>
+      </div>
+      <canvas id="cvA" width="792" height="1176"></canvas>
+    </div>
+    <div class="col">
+      <div class="head">
+        <span class="tag">方案 B</span><span class="name">分栏网格</span>
+        <div class="desc">去掉内嵌底板，用细线分格成 2×1 数据格（卫星｜海拔），底部北纬 / 东经左右两栏并排。</div>
+      </div>
+      <canvas id="cvB" width="792" height="1176"></canvas>
+    </div>
+  </div>
+</div>
+<script>
+const qs = new URLSearchParams(location.search);
+const night = qs.get('mode') !== 'day';
+if (!night){ document.documentElement.classList.add('day'); document.body.classList.add('day'); }
+
+const DAY = {bg:'#E9EEF4', card:'#FFFFFF', stroke:'#D3DCE7', panel:'#F1F5F9',
+  text:'#0E1B2A', dim:'#56677A', faint:'#93A2B3', accent:'#0885A8', green:'#128C5E',
+  amber:'#B46A00', red:'#D1453B'};
+const NIGHT = {bg:'#0E1217', card:'#171D25', stroke:'#26313D', panel:'#11171E',
+  text:'#E9EFF6', dim:'#8494A6', faint:'#4E5D6E', accent:'#5FD4F0', green:'#5BE49B',
+  amber:'#FFB454', red:'#FF6B6B'};
+const P = night ? NIGHT : DAY;
+const SANS = '"Noto Sans CJK SC","Noto Sans SC",sans-serif';
+const MONO = '"DejaVu Sans Mono","Noto Sans Mono CJK SC",monospace';
+
+const S = {
+  heading: night ? 123 : 0, headingSrc: 2,
+  lat: 39.9042, lon: 116.4074, alt: 48.2, acc: 5,
+  gpsEnabled: true, gpsFix: true,
+  lastLat: 39.9012, lastLon: 116.4012, lastAlt: 47.8,
+  gnssUsed: 12, gnssTotal: 18, gnssBd: 6, gnssGps: 4, gnssGlo: 0, gnssGal: 0, gnssCn0: 34.5
+};
+if (qs.get('sat') !== null){
+  const sp = qs.get('sat').split('/');
+  S.gnssUsed = parseInt(sp[0], 10) || 0;
+  S.gnssTotal = parseInt(sp[1] || '0', 10) || 0;
+  S.gnssCn0 = qs.get('cn0') !== null ? parseFloat(qs.get('cn0')) : 34.5;
+  S.gnssBd = Math.ceil(S.gnssUsed / 2);
+  S.gnssGps = S.gnssUsed - S.gnssBd;
+}
+if (qs.get('offline') === '1') Object.assign(S, {
+  heading: null, headingSrc: 0, lat: NaN, lon: NaN, alt: NaN,
+  gpsEnabled: false, gpsFix: false, lastLat: NaN, lastLon: NaN, lastAlt: NaN,
+  gnssUsed: 0, gnssTotal: 0, gnssBd: 0, gnssGps: 0, gnssCn0: NaN
+});
+
+function hexA(hex, a){
+  const r = parseInt(hex.slice(1,3),16), g = parseInt(hex.slice(3,5),16), b = parseInt(hex.slice(5,7),16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+function font(px, weight, mono){ return `${weight||400} ${px}px ${mono ? MONO : SANS}`; }
+function text(ctx, s, x, y, size, color, weight, align, mono){
+  ctx.fillStyle = color; ctx.font = font(size, weight, mono);
+  ctx.textAlign = align || 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.fillText(s, x, y);
+}
+function measure(ctx, s, size, weight, mono){
+  ctx.font = font(size, weight, mono); return ctx.measureText(s).width;
+}
+function fitSize(ctx, s, maxW, base, weight, mono){
+  const w = measure(ctx, s, base, weight, mono);
+  return w <= maxW ? base : base * maxW / w;
+}
+function roundRect(ctx, x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x+r, y);
+  ctx.arcTo(x+w, y, x+w, y+h, r);
+  ctx.arcTo(x+w, y+h, x, y+h, r);
+  ctx.arcTo(x, y+h, x, y, r);
+  ctx.arcTo(x, y, x+w, y, r);
+  ctx.closePath();
+}
+
+const DIRS = ['北','东北','东','东南','南','西南','西','西北'];
+function dirName(d){ return DIRS[Math.round((((d % 360) + 360) % 360) / 45) & 7]; }
+
+// ---- 定位状态（两方案共用）----
+function deriveState(){
+  const hasFix = S.gpsFix;
+  const hasLast = !isNaN(S.lastLat) && !isNaN(S.lastLon);
+  const show = hasFix || hasLast;
+  let status, sc, stripe;
+  if (!S.gpsEnabled){ status = 'GPS 已关闭'; sc = P.red; stripe = P.red; }
+  else if (hasFix){ status = `已定位 · ±${S.acc}m`; sc = P.green; stripe = P.green; }
+  else if (hasLast){ status = '上次位置 · 等待定位'; sc = P.amber; stripe = P.amber; }
+  else { status = '等待定位…'; sc = P.amber; stripe = P.amber; }
+
+  const hasGnss = S.gnssTotal > 0 && !isNaN(S.gnssUsed);
+  let barLevel = 0;
+  if (hasGnss && S.gnssUsed > 0 && !isNaN(S.gnssCn0)){
+    const cn = S.gnssCn0;
+    barLevel = cn >= 40 ? 5 : cn >= 36 ? 4 : cn >= 32 ? 3 : cn >= 28 ? 2 : 1;
+  }
+  const barOn = barLevel <= 0 ? P.faint : barLevel <= 2 ? P.amber : P.green;
+
+  let constStr = '';
+  if (hasGnss && S.gnssUsed > 0){
+    const parts = [];
+    if (S.gnssBd > 0) parts.push(`北斗 ${S.gnssBd}`);
+    if (S.gnssGps > 0) parts.push(`GPS ${S.gnssGps}`);
+    if (parts.length === 0 && S.gnssGlo > 0) parts.push(`GLONASS ${S.gnssGlo}`);
+    if (parts.length === 0 && S.gnssGal > 0) parts.push(`Galileo ${S.gnssGal}`);
+    constStr = parts.join(' · ');
+  }
+
+  const latV = hasFix ? S.lat : S.lastLat;
+  const lonV = hasFix ? S.lon : S.lastLon;
+  const altV = hasFix ? S.alt : S.lastAlt;
+  return {
+    hasFix, hasLast, show, status, sc, stripe, hasGnss, barLevel, barOn, constStr,
+    lat: show ? `${latV >= 0 ? '北纬' : '南纬'} ${Math.abs(latV).toFixed(2)}°` : '--',
+    lon: show ? `${lonV >= 0 ? '东经' : '西经'} ${Math.abs(lonV).toFixed(2)}°` : '--',
+    alt: show && !isNaN(altV) ? `${altV.toFixed(1)} m` : '--',
+    altInline: show && !isNaN(altV) ? `海拔 ${altV.toFixed(1)} m` : '海拔 --',
+    vColor: hasFix ? P.text : hasLast ? P.dim : P.faint,
+    hasCn0: hasGnss && S.gnssUsed > 0 && !isNaN(S.gnssCn0)
+  };
+}
+
+// ---- 上半：方位角（与 DashView 相同）----
+function drawCompass(ctx){
+  ctx.fillStyle = P.card; roundRect(ctx, 28, 104, 396, 588, 26); ctx.fill();
+  ctx.strokeStyle = P.stroke; ctx.lineWidth = 1.5; roundRect(ctx, 28, 104, 396, 588, 26); ctx.stroke();
+
+  text(ctx, '方位角', 56, 150, 24, P.dim, 500, 'left');
+  text(ctx, S.headingSrc === 2 ? 'GPS 航向' : S.headingSrc === 1 ? '电子罗盘' : '无方向数据', 396, 148, 16,
+       S.headingSrc === 0 ? P.faint : P.dim, 500, 'right');
+
+  const cx = 226, cy = 310, R = 100;
+  const hasH = S.heading !== null && S.heading !== undefined;
+  const h = hasH ? S.heading : 0;
+  if (hasH) text(ctx, dirName(h), cx, 183, 24, P.text, 700, 'center');
+  else text(ctx, '无法获取方向', cx, 183, 18, P.faint, 500, 'center');
+
+  ctx.fillStyle = P.panel; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = P.stroke; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI*2); ctx.stroke();
+
+  const spin = hasH ? -h : 0;
+  for (let deg = 0; deg < 360; deg += 15){
+    if (deg % 90 === 0) continue;
+    const mid = deg % 45 === 0, len = mid ? 10 : 6;
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate((spin + deg) * Math.PI / 180);
+    ctx.strokeStyle = P.faint; ctx.lineWidth = mid ? 2 : 1.5;
+    ctx.beginPath(); ctx.moveTo(0, -R + 8); ctx.lineTo(0, -R + 8 + len); ctx.stroke(); ctx.restore();
+  }
+  const LABELS = ['北 0°', '东 90°', '南 180°', '西 270°'];
+  for (let i = 0; i < 4; i++){
+    const a = (spin + i * 90) * Math.PI / 180;
+    const lx = cx + Math.sin(a) * 76, ly = cy - Math.cos(a) * 76;
+    text(ctx, LABELS[i], lx, ly + 6, 17, i === 0 ? P.red : P.dim, 500, 'center');
+  }
+  ctx.fillStyle = hasH ? P.accent : P.faint;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - R + 8); ctx.lineTo(cx - 9, cy - R - 8); ctx.lineTo(cx + 9, cy - R - 8);
+  ctx.closePath(); ctx.fill();
+
+  const hStr = hasH ? String(Math.round(((h % 360) + 360) % 360) % 360).padStart(3, '0') + '°' : '--°';
+  text(ctx, hStr, cx, cy + 12, 32, hasH ? P.text : P.faint, 700, 'center', true);
+}
+
+// ================= 方案 A：卫星仪表舱 =================
+function drawGpsA(ctx, st){
+  // 内嵌底板
+  ctx.fillStyle = P.panel; roundRect(ctx, 40, 480, 372, 200, 16); ctx.fill();
+  ctx.strokeStyle = P.stroke; ctx.lineWidth = 1; roundRect(ctx, 40, 480, 372, 200, 16); ctx.stroke();
+
+  // 左侧状态色条
+  ctx.fillStyle = st.stripe;
+  roundRect(ctx, 40, 496, 4, 168, 2); ctx.fill();
+
+  // 第一行：状态点 + 状态 ｜ 星座分布
+  const x0 = 60, x1 = 396;
+  ctx.fillStyle = st.sc; ctx.beginPath(); ctx.arc(x0 + 5, 504, 4.5, 0, Math.PI*2); ctx.fill();
+  const stSize = fitSize(ctx, st.status, 200, 17, 700, false);
+  text(ctx, st.status, x0 + 16, 510, stSize, st.sc, 700, 'left');
+  if (st.constStr){
+    text(ctx, st.constStr, x1, 509, fitSize(ctx, st.constStr, 128, 13, 500, false), P.dim, 500, 'right');
+  }
+
+  // 第二行：卫星数主角
+  const gStr = st.hasGnss ? String(S.gnssUsed) : '--';
+  const tStr = st.hasGnss ? '/' + S.gnssTotal : '';
+  const bigSize = 40;
+  text(ctx, gStr, x0, 560, bigSize, st.hasGnss && S.gnssUsed > 0 ? P.text : P.faint, 700, 'left', true);
+  let cur = x0 + measure(ctx, gStr, bigSize, 700, true) + 4;
+  if (tStr){
+    text(ctx, tStr, cur, 560, 22, P.dim, 500, 'left', true);
+    cur += measure(ctx, tStr, 22, 500, true) + 10;
+  }
+  text(ctx, '卫星', cur, 559, 15, P.dim, 500, 'left');
+
+  // 右侧立柱信号条（5 柱，高 10→42）
+  const bw = 7, gap = 5, baseY = 562;
+  for (let i = 0; i < 5; i++){
+    const bh = 10 + i * 8;
+    const bx = x1 - (5 - i) * (bw + gap) + gap;
+    ctx.fillStyle = i < st.barLevel ? st.barOn : P.stroke;
+    roundRect(ctx, bx, baseY - bh, bw, bh, 2); ctx.fill();
+  }
+  if (st.hasCn0){
+    text(ctx, `信号 ${Math.round(S.gnssCn0)} dB`, x1, 576, 12, P.faint, 500, 'right', true);
+  }
+
+  // 细分隔线
+  ctx.strokeStyle = P.stroke; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x0, 586); ctx.lineTo(x1, 586); ctx.stroke();
+
+  // 位置三行
+  text(ctx, st.lat, x0, 611, 22, st.vColor, 700, 'left', true);
+  text(ctx, st.lon, x0, 638, 22, st.vColor, 700, 'left', true);
+  text(ctx, st.altInline, x0, 665, 22, st.vColor, 700, 'left', true);
+}
+
+// ================= 方案 B：分栏网格（无底板） =================
+function drawGpsB(ctx, st){
+  const x0 = 56, x1 = 396;
+
+  // 顶部分隔线（替代底板边界）
+  ctx.strokeStyle = P.stroke; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(x0, 480); ctx.lineTo(x1, 480); ctx.stroke();
+
+  // 标题行：GPS 定位 ｜ ● 已定位 · ±5m
+  text(ctx, 'GPS 定位', x0, 507, 16, P.dim, 500, 'left');
+  const stSize = fitSize(ctx, st.status, 210, 15, 500, false);
+  const sw = measure(ctx, st.status, stSize, 500, false);
+  text(ctx, st.status, x1, 507, stSize, st.sc, 500, 'right');
+  ctx.fillStyle = st.sc; ctx.beginPath(); ctx.arc(x1 - sw - 11, 502, 4, 0, Math.PI*2); ctx.fill();
+
+  // 2×1 网格：竖线 + 底部横线
+  const midX = 232;
+  ctx.strokeStyle = P.stroke; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(midX, 522); ctx.lineTo(midX, 601); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x0, 608); ctx.lineTo(x1, 608); ctx.stroke();
+
+  // 左格：卫星
+  text(ctx, '卫星', x0, 544, 13, P.faint, 500, 'left');
+  const satV = st.hasGnss ? `${S.gnssUsed}/${S.gnssTotal}` : '--';
+  const satC = st.hasGnss && S.gnssUsed > 0 ? P.text : P.faint;
+  text(ctx, satV, x0, 578, 30, satC, 700, 'left', true);
+  const satW = measure(ctx, satV, 30, 700, true);
+  // 小信号条跟在数值右侧
+  const bs = 5, bg2 = 4;
+  const barX = x0 + Math.min(satW + 12, 116);
+  for (let i = 0; i < 5; i++){
+    const bh = 7 + i * 4;
+    ctx.fillStyle = i < st.barLevel ? st.barOn : P.stroke;
+    roundRect(ctx, barX + i * (bs + bg2), 578 - bh, bs, bh, 1.5); ctx.fill();
+  }
+  if (st.constStr){
+    text(ctx, st.constStr, x0, 599, fitSize(ctx, st.constStr, 158, 13, 500, false), P.dim, 500, 'left');
+  }
+
+  // 右格：海拔
+  const rx = midX + 22;
+  text(ctx, '海拔', rx, 544, 13, P.faint, 500, 'left');
+  text(ctx, st.alt, rx, 578, fitSize(ctx, st.alt, 146, 30, 700, true), st.vColor, 700, 'left', true);
+  if (st.hasCn0){
+    text(ctx, `信号 ${Math.round(S.gnssCn0)} dB`, rx, 599, 13, P.dim, 500, 'left', true);
+  } else if (st.hasGnss){
+    text(ctx, '信号 --', rx, 599, 13, P.dim, 500, 'left', true);
+  }
+
+  // 底部：北纬 ｜ 东经 两栏并排
+  const latS = fitSize(ctx, st.lat, 160, 21, 700, true);
+  const lonS = fitSize(ctx, st.lon, 142, 21, 700, true);
+  text(ctx, st.lat, x0, 650, latS, st.vColor, 700, 'left', true);
+  text(ctx, st.lon, rx, 650, lonS, st.vColor, 700, 'left', true);
+}
+
+function render(id, drawGps){
+  const cv = document.getElementById(id);
+  const ctx = cv.getContext('2d');
+  const st = deriveState();
+  ctx.setTransform(2, 0, 0, 2, 0, 0);
+  // 页面底色 + 仅绘制左列卡片区域（28..424, 104..692）
+  ctx.fillStyle = P.bg;
+  ctx.fillRect(0, 0, 1280, 720);
+  ctx.save();
+  ctx.translate(-28, -104);
+  drawCompass(ctx);
+  drawGps(ctx, st);
+  ctx.restore();
+}
+render('cvA', drawGpsA);
+render('cvB', drawGpsB);
+</script>
+</body>
+</html>
