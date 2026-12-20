@@ -541,13 +541,25 @@ function drawWeatherCard(){
 
   drawWeatherIcon(916, 424, ok ? SAMPLE.weatherCode : -1);
 
-  // 天气现象（晴/多云…）放大；温度单位统一 °C，宽度不够时自动缩小温度避免相撞
+  // 天气现象（晴/多云…）放大；主温度数字 72px，单位 °C 缩为其 2/3，宽度不够时整体等比缩小避免相撞
   const cond = ok ? (WMO[SAMPLE.weatherCode] || '未知') : '无实况数据';
   const condSize = fitSize(cond, 140, 34, 700);
   const condW = measure(cond, condSize, 700);
-  const tempStr = ok ? `${Math.round(SAMPLE.weatherTemp)}°C` : '--°C';
-  const tempSize = fitSize(tempStr, Math.max(80, 1224 - 14 - condW - 962), 72, 300);
-  text(tempStr, 962, 452, tempSize, ok ? P.text : P.faint, 300, 'left');
+  const tempNum = ok ? `${Math.round(SAMPLE.weatherTemp)}` : '--';
+  const tempUnit = '°C';
+  const unitRatio = 2 / 3;
+  const tempW = Math.max(80, 1224 - 14 - condW - 962);
+  let tempSize = 72;
+  let numW = measure(tempNum, tempSize, 300);
+  let unitW = measure(tempUnit, tempSize * unitRatio, 300);
+  if (numW + unitW > tempW){
+    tempSize = tempSize * tempW / (numW + unitW);
+    numW = measure(tempNum, tempSize, 300);
+    unitW = measure(tempUnit, tempSize * unitRatio, 300);
+  }
+  const tempColor = ok ? P.text : P.faint;
+  text(tempNum, 962, 452, tempSize, tempColor, 300, 'left');
+  text(tempUnit, 962 + numW + 2, 452, tempSize * unitRatio, tempColor, 300, 'left');
   text(cond, 1224, 428, condSize, ok ? P.text : P.faint, 700, 'right');
   const feels = ok && !isNaN(SAMPLE.weatherFeels) ? `体感 ${Math.round(SAMPLE.weatherFeels)}°C` : '体感 --';
   text(feels, 1224, 458, 16, P.dim, 500, 'right');

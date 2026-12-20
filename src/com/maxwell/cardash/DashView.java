@@ -744,14 +744,25 @@ public class DashView extends View {
         drawWeatherIcon(c, 916f, 424f, ok ? st.weatherCode : -1,
                 cAmber, cAccent, cDim, cFaint);
 
-        // 天气现象（晴/多云…放大）；温度统一 °C，宽度不够时自动缩小避免与现象文字相撞
+        // 天气现象（晴/多云…）放大；主温度数字 72px，单位 °C 缩为其 2/3，宽度不够时整体等比缩小避免与现象文字相撞
         String cond = ok ? WeatherTracker.codeName(st.weatherCode) : "无实况数据";
         float condSize = fitSize(cond, 140f, 34f, tfBold);
         float condW = measure(cond, condSize, tfBold);
-        String tempStr = ok ? String.format(Locale.US, "%d°C", Math.round(st.weatherTemp)) : "--°C";
+        String tempNum = ok ? String.format(Locale.US, "%d", Math.round(st.weatherTemp)) : "--";
+        String tempUnit = "°C";
+        float unitRatio = 2f / 3f;
         float tempW = Math.max(80f, 1224f - 14f - condW - 962f);
-        float tempSize = fitSize(tempStr, tempW, 72f, tfLight);
-        text(c, tempStr, 962, 452, tempSize, ok ? cText : cFaint, tfLight, Paint.Align.LEFT);
+        float tempSize = 72f;
+        float numW = measure(tempNum, tempSize, tfLight);
+        float unitW = measure(tempUnit, tempSize * unitRatio, tfLight);
+        if (numW + unitW > tempW) {
+            tempSize = tempSize * tempW / (numW + unitW);
+            numW = measure(tempNum, tempSize, tfLight);
+            unitW = measure(tempUnit, tempSize * unitRatio, tfLight);
+        }
+        int tempColor = ok ? cText : cFaint;
+        text(c, tempNum, 962, 452, tempSize, tempColor, tfLight, Paint.Align.LEFT);
+        text(c, tempUnit, 962 + numW + 2f, 452, tempSize * unitRatio, tempColor, tfLight, Paint.Align.LEFT);
 
         // 体感
         String feels = ok && !Float.isNaN(st.weatherFeels)
