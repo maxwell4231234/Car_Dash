@@ -31,11 +31,11 @@ const qs = new URLSearchParams(location.search);
 // 罗盘 3D 倾斜预览：?tilt=30（默认 30°，上沿后仰）；?tilt=-30 反向（上沿前倾）；?tilt=0 关闭；?persp=760 调透视强度
 const TILT = qs.get('tilt') !== null ? parseFloat(qs.get('tilt')) : 30;
 const TILT_PERSP = qs.get('persp') ? parseFloat(qs.get('persp')) : 760;
-const TILT_CX = 226, TILT_CY = 337;
+const TILT_CX = 226, TILT_CY = 263;
 // 速度显示 3D 前倾：与罗盘同为上沿后仰/下沿靠近，贴合车道透视（?stilt=30 默认，?stilt=0 关闭，?spersp=760 调透视）
 const SPEED_TILT = qs.get('stilt') !== null ? parseFloat(qs.get('stilt')) : 30;
 const SPEED_PERSP = qs.get('spersp') ? parseFloat(qs.get('spersp')) : 760;
-const SPEED_TILT_CX = 640, SPEED_TILT_CY = 362;
+const SPEED_TILT_CX = 640, SPEED_TILT_CY = 310;
 if (qs.get('clean') === '1') document.getElementById('tips').style.display = 'none';
 
 // ---- 调色（与 DashView.java 一致）----
@@ -217,7 +217,7 @@ function fmtDuration(ms){
 // ================= 车速卡 =================
 // 3D 车道背景：透视梯形路面 + 两侧路缘实线 + 中央透视虚线（近宽远窄、近长远短），昼夜各自配色
 function drawLaneBg(){
-  const cx = 640, yH = 200, yB = 512, h0 = 26, h1 = 186;
+  const cx = 640, yH = 181, yB = 430, h0 = 26, h1 = 186;
   const cTop = P.roadTop, cBot = P.roadBot, cEdge = P.roadEdge, cDash = P.roadDash;
 
   const g = ctx.createLinearGradient(0, yH, 0, yB);
@@ -282,12 +282,12 @@ function drawSpeedCard(){
   const shownSpd = have ? Math.round(SAMPLE.carSpeed) : -1;
   const rangeColor = shownSpd <= 50 ? P.speedBlue : shownSpd <= 100 ? P.green : shownSpd <= 125 ? P.amber : P.red;
   const drawSpeedReadout = () => {
-    text(spd, 640, 414, spdSize, have ? (fresh ? rangeColor : hexA(rangeColor, .55)) : P.faint, 300, 'center');
-    text('km/h', 640, 458, 30, P.dim, 500, 'center');
-    text(ageStr, 640, 494, 18, P.faint, 400, 'center', true);
+    text(spd, 640, 352, spdSize, have ? (fresh ? rangeColor : hexA(rangeColor, .55)) : P.faint, 300, 'center');
+    text('km/h', 640, 387, 30, P.dim, 500, 'center');
+    text(ageStr, 640, 416, 18, P.faint, 400, 'center', true);
   };
   if (SPEED_TILT){
-    // 数字/km/h/时龄绘制到独立 speedCv，由 CSS 3D 绕 (640,362) 向前倾斜，和 3D 车道同一消失方向
+    // 数字/km/h/时龄绘制到独立 speedCv，由 CSS 3D 绕 (640,310) 向前倾斜，和 3D 车道同一消失方向
     const keep = ctx;
     ctx = speedCtx;
     drawSpeedReadout();
@@ -297,20 +297,21 @@ function drawSpeedCard(){
   }
 
   ctx.strokeStyle = P.stroke; ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.moveTo(474, 516); ctx.lineTo(808, 516); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(474, 434); ctx.lineTo(808, 434); ctx.stroke();
 
   // 本次行程：行驶时间（蓝，与时钟同色系）/ 里程（紫）；标签灰、单位次级灰
-  text('行驶时间', 474, 548, 18, P.dim, 500, 'left');
+  // 里程信息字体整体扩大 20%（标签 18→21.6，主数值 34→40.8，辅助行 16→19.2，提示 13→15.6）
+  text('行驶时间', 474, 474, 21.6, P.dim, 500, 'left');
   const tStr = fmtDuration(SAMPLE.driveMs);
-  const tSize = fitSize(tStr, 168, 34, 700, true);
-  text(tStr, 474, 596, tSize, P.clock, 700, 'left', true);
+  const tSize = fitSize(tStr, 168, 40.8, 700, true);
+  text(tStr, 474, 534, tSize, P.clock, 700, 'left', true);
 
-  text('行驶里程', 666, 548, 18, P.dim, 500, 'left');
+  text('行驶里程', 666, 474, 21.6, P.dim, 500, 'left');
   const dStr = SAMPLE.distKm.toFixed(2);
-  const dSize = fitSize(dStr, 96, 34, 700, true);
-  text(dStr, 666, 596, dSize, P.violet, 700, 'left', true);
+  const dSize = fitSize(dStr, 104, 40.8, 700, true);
+  text(dStr, 666, 534, dSize, P.violet, 700, 'left', true);
   const dw = measure(dStr, dSize, 700, true);
-  text('km', 666 + dw + 6, 596, 18, P.dim, 500, 'left');
+  text('km', 666 + dw + 5, 534, 21.6, P.dim, 500, 'left');
 
   // 本次均速 / 最高车速：数字按车速区间色（蓝≤50 / 绿≤100 / 橙≤125 / 红>125），单位用 dim
   const speedRangeColor = (v) => v <= 50 ? P.speedBlue : v <= 100 ? P.green : v <= 125 ? P.amber : P.red;
@@ -322,7 +323,7 @@ function drawSpeedCard(){
   spdSegs.push({ t: ' · ', c: P.faint }, { t: '最高 ', c: P.dim });
   if (isNaN(maxV)) spdSegs.push({ t: '--', c: P.faint });
   else spdSegs.push({ t: maxV.toFixed(0), c: speedRangeColor(Math.round(maxV)) }, { t: ' km/h', c: P.dim });
-  textSegs(spdSegs, 474, 630, 16, 332, 500, false);
+  textSegs(spdSegs, 474, 584, 19.2, 332, 500, false);
 
   // 今日行程（跨重启保留，跨天清零）：时长蓝、里程紫，与上方本次行程同色系
   textSegs([
@@ -331,9 +332,9 @@ function drawSpeedCard(){
     { t: ' · ', c: P.faint },
     { t: SAMPLE.todayDistKm.toFixed(2), c: P.violet },
     { t: ' km', c: P.dim }
-  ], 474, 655, 16, 332, 500, false);
+  ], 474, 618, 19.2, 332, 500, false);
 
-  text('长按此区域 1.2 秒 · 清零行程', 640, 681, 13, P.faint, 500, 'center');
+  text('长按此区域 1.2 秒 · 清零行程', 640, 674, 15.6, P.faint, 500, 'center');
 }
 
 // ================= 方位角卡 =================
@@ -421,7 +422,7 @@ function drawCompassLabels(cx, cy, R, hasH, h){
   for (let i = 0; i < 4; i++){
     const a = (spin + i * 90) * Math.PI / 180;
     const [px, py] = tiltPoint(Math.sin(a) * lr, -Math.cos(a) * lr);
-    text(DIR_LABELS[i], cx + px, cy + py + 7, 22, i === 0 ? P.compassRed : P.compass, 700, 'center');
+    text(DIR_LABELS[i], cx + px, cy + py + 11, 33, i === 0 ? P.compassRed : P.compass, 700, 'center');
   }
 
   // 四向对应度数（0/90/180/270）留在盘内：与外圈方位字同步绕盘心旋转，文字水平正放（不带 ° 单位）
@@ -430,11 +431,11 @@ function drawCompassLabels(cx, cy, R, hasH, h){
   for (let i = 0; i < 4; i++){
     const a = (spin + i * 90) * Math.PI / 180;
     const [px, py] = tiltPoint(Math.sin(a) * dr, -Math.cos(a) * dr);
-    text(DEG_LABELS[i], cx + px, cy + py + 6, 15, i === 0 ? P.compassRed : P.compass, 700, 'center', true);
+    text(DEG_LABELS[i], cx + px, cy + py + 7, 22.5, i === 0 ? P.compassRed : P.compass, 700, 'center', true);
   }
 
   const hStr = hasH ? String(Math.round(((h % 360) + 360) % 360) % 360).padStart(3, '0') : '--';
-  text(hStr, cx, cy + 13, 38, hasH ? P.compassText : P.faint, 700, 'center', true);
+  text(hStr, cx, cy + 19, 57, hasH ? P.compassText : P.faint, 700, 'center', true);
 }
 // ================= 方位角 + 位置卡（左列，占 1/3 版面） =================
 function drawCompassPosCard(){
@@ -443,16 +444,10 @@ function drawCompassPosCard(){
   const srcTag = SAMPLE.headingSrc === 2 ? 'GPS 航向' : SAMPLE.headingSrc === 1 ? '电子罗盘' : '无方向数据';
   text(srcTag, 396, 150, 16, SAMPLE.headingSrc === 0 ? P.faint : P.dim, 500, 'right');
 
-  const cx = 226, cy = 337, R = 123;
+  // 取消罗盘上方「当前方向」大字；罗盘整体上移 30%（直径 246 × 30% ≈ 74px，中心 337 → 263）
+  const cx = 226, cy = 263, R = 123;
   const hasH = SAMPLE.heading !== null && SAMPLE.heading !== undefined;
   const h = hasH ? SAMPLE.heading : 0;
-
-  // 当前方位名：放在罗盘正上方（罗盘主题色：夜间橙 / 日间深蓝）
-  if (hasH){
-    text(dirName(h), cx, 170, 24, P.compass, 700, 'center');
-  } else {
-    text('无法获取方向', cx, 170, 18, P.faint, 500, 'center');
-  }
 
   if (TILT){
     // 投影画在底层；盘面几何绘制到倾斜图层（CSS 3D 绕盘心水平轴前倾）；文字绘制到顶层不倾斜、仅取投影后的位置
@@ -470,47 +465,49 @@ function drawCompassPosCard(){
   }
 
   // ---------- 下半：GPS 分栏网格（与 DashView 方案 B 一致：无底板，细线分格） ----------
+  // 罗盘上移后此区整体上提（分隔线 496→428），定位信息字体扩大 50%
   const hasFix = SAMPLE.gpsFix;
   const hasLast = !isNaN(SAMPLE.lastLat) && !isNaN(SAMPLE.lastLon);
   const show = hasFix || hasLast;
 
   ctx.strokeStyle = P.stroke; ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.moveTo(56, 496); ctx.lineTo(396, 496); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(56, 428); ctx.lineTo(396, 428); ctx.stroke();
 
   let status, sc;
   if (!SAMPLE.gpsEnabled){ status = 'GPS 已关闭'; sc = P.red; }
   else if (hasFix){ status = `已定位 · ±${SAMPLE.acc}m`; sc = P.green; }
   else if (hasLast){ status = '上次位置 · 等待定位'; sc = P.amber; }
   else { status = '等待定位…'; sc = P.amber; }
-  text('GPS 定位', 56, 523, 16, P.accent, 500, 'left');
-  const stSize = fitSize(status, 210, 15, 500, false);
+  text('GPS 定位', 56, 464, 24, P.accent, 500, 'left');
+  const stSize = fitSize(status, 230, 22.5, 500, false);
   const stW = measure(status, stSize, 500, false);
-  text(status, 396, 523, stSize, sc, 500, 'right');
+  text(status, 396, 464, stSize, sc, 500, 'right');
   ctx.fillStyle = sc;
-  ctx.beginPath(); ctx.arc(396 - stW - 11, 518, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(396 - stW - 13, 458, 5, 0, Math.PI * 2); ctx.fill();
 
-  // 网格线：竖线 x=232（y 522–601）+ 横线 y=608
+  // 网格线：竖线 x=232（y 484–596）+ 横线 y=600
   ctx.strokeStyle = P.stroke; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(232, 538); ctx.lineTo(232, 617); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(56, 624); ctx.lineTo(396, 624); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(232, 484); ctx.lineTo(232, 596); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(56, 600); ctx.lineTo(396, 600); ctx.stroke();
 
   // 左格：卫星
-  text('卫星', 56, 560, 13, P.dim, 500, 'left');
+  text('卫星', 56, 508, 19.5, P.dim, 500, 'left');
   const hasGnss = SAMPLE.gnssTotal > 0 && !isNaN(SAMPLE.gnssUsed);
   const satV = hasGnss ? `${SAMPLE.gnssUsed}/${SAMPLE.gnssTotal}` : '--';
-  text(satV, 56, 594, 30, hasGnss && SAMPLE.gnssUsed > 0 ? P.gpsSat : P.faint, 700, 'left', true);
-  const satW = measure(satV, 30, 700, true);
+  const satSize = fitSize(satV, 120, 45, 700, true);
+  text(satV, 56, 558, satSize, hasGnss && SAMPLE.gnssUsed > 0 ? P.gpsSat : P.faint, 700, 'left', true);
+  const satW = measure(satV, satSize, 700, true);
   let barLevel = 0;
   if (hasGnss && SAMPLE.gnssUsed > 0 && !isNaN(SAMPLE.gnssCn0)){
     const cn = SAMPLE.gnssCn0;
     barLevel = cn >= 40 ? 5 : cn >= 36 ? 4 : cn >= 32 ? 3 : cn >= 28 ? 2 : 1;
   }
   const barOn = barLevel <= 0 ? P.faint : barLevel <= 2 ? P.amber : P.green;
-  const barX = 56 + Math.min(satW + 12, 116);
+  const barX = 56 + satW + 8;
   for (let i = 0; i < 5; i++){
-    const bh = 7 + i * 4;
+    const bh = 9 + i * 5;
     ctx.fillStyle = i < barLevel ? barOn : P.stroke;
-    roundRect(barX + i * 9, 594 - bh, 5, bh, 1.5); ctx.fill();
+    roundRect(barX + i * 10.5, 558 - bh, 6, bh, 1.5); ctx.fill();
   }
   let constStr = '';
   if (hasGnss && SAMPLE.gnssUsed > 0){
@@ -521,7 +518,7 @@ function drawCompassPosCard(){
     if (parts.length === 0 && SAMPLE.gnssGal > 0) parts.push(`Galileo ${SAMPLE.gnssGal}`);
     constStr = parts.join(' · ');
   }
-  if (constStr) text(constStr, 56, 615, fitSize(constStr, 158, 13, 500, false), P.dim, 500, 'left');
+  if (constStr) text(constStr, 56, 590, fitSize(constStr, 166, 19.5, 500, false), P.dim, 500, 'left');
 
   // 右格：海拔
   const altV = hasFix ? SAMPLE.alt : SAMPLE.lastAlt;
@@ -529,21 +526,22 @@ function drawCompassPosCard(){
   const alt = hasAlt ? `${altV.toFixed(1)} m` : '--';
   const altColor = hasFix ? P.gpsAlt : hasLast ? P.dim : P.faint;
   const vc = hasFix ? P.gpsCoord : hasLast ? P.dim : P.faint;
-  text('海拔', 254, 560, 13, P.dim, 500, 'left');
-  text(alt, 254, 594, fitSize(alt, 142, 30, 700, true), altColor, 700, 'left', true);
+  text('海拔', 254, 508, 19.5, P.dim, 500, 'left');
+  text(alt, 254, 558, fitSize(alt, 142, 45, 700, true), altColor, 700, 'left', true);
   if (hasGnss && SAMPLE.gnssUsed > 0 && !isNaN(SAMPLE.gnssCn0)){
-    text(`信号 ${Math.round(SAMPLE.gnssCn0)} dB`, 254, 615, 13, P.dim, 500, 'left', true);
+    const sig = `信号 ${Math.round(SAMPLE.gnssCn0)} dB`;
+    text(sig, 254, 590, fitSize(sig, 142, 19.5, 400, true), P.dim, 400, 'left', true);
   } else if (hasGnss){
-    text('信号 --', 254, 615, 13, P.dim, 500, 'left', true);
+    text('信号 --', 254, 590, 19.5, P.dim, 400, 'left', true);
   }
 
-  // 底部：北纬 ｜ 东经 两栏并排
+  // 底部：北纬 / 东经 分两行通栏（字号完整放大 50%：21→31.5）
   const latV = hasFix ? SAMPLE.lat : SAMPLE.lastLat;
   const lonV = hasFix ? SAMPLE.lon : SAMPLE.lastLon;
   const lat = show ? `${latV >= 0 ? '北纬' : '南纬'} ${Math.abs(latV).toFixed(2)}°` : '--';
   const lon = show ? `${lonV >= 0 ? '东经' : '西经'} ${Math.abs(lonV).toFixed(2)}°` : '--';
-  text(lat, 56, 666, fitSize(lat, 160, 21, 700, true), vc, 700, 'left', true);
-  text(lon, 254, 666, fitSize(lon, 142, 21, 700, true), vc, 700, 'left', true);
+  text(lat, 56, 638, fitSize(lat, 340, 31.5, 700, true), vc, 700, 'left', true);
+  text(lon, 56, 674, fitSize(lon, 340, 31.5, 700, true), vc, 700, 'left', true);
 }
 
 // ================= 农历（1900–2100 查表，与 Java Lunar.java 同表同算法） =================
@@ -760,8 +758,8 @@ function drawWeatherIcon(cx, cy, code){
   }
 }
 function weatherCell(x, y, label, value, valueSize, vc, mono, maxW){
-  text(label, x, y, 16, P.dim, 500, 'left');
-  text(value, x, y + 34, fitSize(value, maxW || 156, valueSize, mono ? 700 : 500), vc, mono ? 700 : 500, 'left', !!mono);
+  text(label, x, y, 20.8, P.dim, 500, 'left');
+  text(value, x, y + 42, fitSize(value, maxW || 156, valueSize, mono ? 700 : 500), vc, mono ? 700 : 500, 'left', !!mono);
 }
 function drawWeatherCard(){
   card([856,316,1252,692], P.card, P.stroke);
@@ -810,23 +808,24 @@ function drawWeatherCard(){
   ctx.strokeStyle = P.stroke; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(884, 482); ctx.lineTo(1224, 482); ctx.stroke();
 
+  // 最高（暖金，左）/ 最低（冷蓝，右）：字号与湿度数值一致（30→39），左右分列保证 39px 可完整放下
   const hiStr = ok ? `最高 ${Math.round(SAMPLE.weatherMax)}°C` : '最高 --°C';
   const loStr = ok ? `最低 ${Math.round(SAMPLE.weatherMin)}°C` : '最低 --°C';
-  textSegs([
-    { t: '今日 ', c: P.dim },
-    { t: hiStr, c: ok ? P.tempWarm : P.faint },
-    { t: ' · ', c: P.faint },
-    { t: loStr, c: ok ? P.tempCold : P.faint }
-  ], 884, 516, 17, 340, 500, false);
+  let hlSize = 39;
+  const hiW = measure(hiStr, hlSize, 500, false), loW = measure(loStr, hlSize, 500, false);
+  if (hiW + loW > 332) hlSize *= 332 / (hiW + loW);
+  text(hiStr, 884, 528, hlSize, ok ? P.tempWarm : P.faint, 500, 'left');
+  text(loStr, 1224, 528, hlSize, ok ? P.tempCold : P.faint, 500, 'right');
 
   const hum = ok ? `${SAMPLE.weatherHum}%` : '--';
   const wind = ok ? `${windName(SAMPLE.weatherWindDeg)} ${windLevel(SAMPLE.weatherWindKmh)} 级` : '--';
   const cloud = ok ? `${SAMPLE.weatherCloud}%` : '--';
   const popV = ok ? `${SAMPLE.weatherPrecip}%` : '--';
-  weatherCell(884, 558, '湿度', hum, 30, ok ? P.wxHum : P.faint, true, 162);
-  weatherCell(1060, 558, '风', wind, 26, ok ? P.wxWind : P.faint, false, 164);
-  weatherCell(884, 622, '云量', cloud, 30, ok ? P.wxCloud : P.faint, true, 162);
-  weatherCell(1060, 622, '降水概率', popV, 30, ok ? P.wxPrecip : P.faint, true, 164);
+  // 四格数值/标签字体扩大 30%：标签 16→20.8，数值 30→39、风 26→33.8；行位下移避让
+  weatherCell(884, 562, '湿度', hum, 39, ok ? P.wxHum : P.faint, true, 162);
+  weatherCell(1052, 562, '风', wind, 33.8, ok ? P.wxWind : P.faint, false, 172);
+  weatherCell(884, 634, '云量', cloud, 39, ok ? P.wxCloud : P.faint, true, 162);
+  weatherCell(1052, 634, '降水概率', popV, 39, ok ? P.wxPrecip : P.faint, true, 172);
 }
 
 // ================= 顶部状态栏 =================
