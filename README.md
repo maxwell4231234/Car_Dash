@@ -6,8 +6,8 @@ TS10 车机（Android 10，无 root）用全屏行车仪表：经纬度 / 海拔
 - 布局：三列等宽各占 1/3 —— 左「方位角 + 位置」合并卡、中「车速」、右「时间」（上）+「区县天气实况」（下）
 - 顶栏：左上角为雪佛兰领结标（由 `408r.jpg` 抠除白底、裁掉四周白边后的透明 PNG：`res/drawable-nodpi/logo_chevy.png`，显示 140px 宽），**日/夜亮度差异处理**：日间全亮 1.0，夜间经 ColorMatrix 压暗至 0.60 防眩光，随昼夜配色 1.5 秒平滑过渡；右侧 4 个状态胶囊；**右上角车型图**（迈锐宝透明 PNG `res/drawable-nodpi/car_malibu.png`，原图灰白背景与车底地面阴影抠除、边缘 1px 收边去白边，显示 156px 宽、右缘贴齐 x=1252、中心 y=56，宽度按末尾胶囊右缘自动避让留 8px）：与领结标同一套昼夜亮度（日间 1.0 全亮、夜间 ColorMatrix 压暗 0.60），随昼夜 1.5 秒平滑过渡
 - 应用名与图标：应用名「雪佛兰仪表」（`strings.xml`），启动图标换成同一领结标 —— Android 8+ 自适应图标（`mipmap-anydpi-v26/ic_launcher.xml`：深色渐变底 + `ic_launcher_foreground.png`）+ 传统各密度 PNG（mdpi–xxxhdpi），见 `preview/app-icon.png`
-- 版本：`1.0.12`（versionCode 13，**每次重新发布 versionName +0.0.1、versionCode +1**）
-- 构建：`./build.sh`（aapt2 → javac → d8 → zipalign → apksigner，无 Gradle）→ `CarDash-<versionName>.apk`（当前 `CarDash-1.0.12.apk`，约 290 KB；输出文件名自动取 `AndroidManifest.xml` 的 `versionName`）
+- 版本：`1.0.13`（versionCode 14，**每次重新发布 versionName +0.0.1、versionCode +1**）
+- 构建：`./build.sh`（aapt2 → javac → d8 → zipalign → apksigner，无 Gradle）→ `CarDash-<versionName>.apk`（当前 `CarDash-1.0.13.apk`，约 298 KB；输出文件名自动取 `AndroidManifest.xml` 的 `versionName`）
 - 签名：与既有自建 APK 同一调试证书（SHA-1 `36275beb…c8090d97`）
 - 界面预览：`preview/dashboard-preview.html`（点击切换日/夜；默认含罗盘 3D 前倾 30°、速度读数前倾 30°），截图 `preview/preview-{night,day,offline,satweak,press,wxclear,wxrain,break-night,break-day,break-4h}.png`、`tilt30-{night,day}.png`；对比图 `tilt-30-compare.png`、`compass-night-palettes.png`、`speed-tilt-compare.png`、`speed-over100-compare.png`
 - GPS 卡片方案对比页：`preview/gps-card-compare.html`（左 A 卫星仪表舱 / 右 B 分栏网格；当前 APK 采用方案 B），支持 `?mode=day`、`?sat=4/9&cn0=26`、`?offline=1`
@@ -41,7 +41,7 @@ TS10 车机（Android 10，无 root）用全屏行车仪表：经纬度 / 海拔
 
 ```bash
 adb connect <车机IP>:5555
-adb install -r CarDash-1.0.12.apk
+adb install -r CarDash-1.0.13.apk
 
 # 定位（经纬度/海拔）
 adb shell pm grant com.maxwell.cardash android.permission.ACCESS_FINE_LOCATION
@@ -72,6 +72,7 @@ adb shell am start -n com.maxwell.cardash/.MainActivity
   - `自动启动 · 已就绪 / 点击授权`（= 悬浮窗已授权 且 无障碍或使用情况访问可用）
   - `日间模式 · 日落 hh:mm` / `夜间模式 · 日出 hh:mm` / `日间模式 · 手动` / `夜间模式 · 手动`
 - 返回桌面：按车机 Home 键、系统返回键或左下角 5 连点；之后在主界面停留 10 分钟会再次全屏弹出。
+- **语音控制测试（1.0.13）**：**点右上角车型图**发起一次识别（首次会请求麦克风权限；识别中再点一次可取消）；识别结果同时显示在底部提示条并用 TTS 播报。支持指令：「日间模式 / 夜间模式 / 自动模式」「清零行程」「回桌面」「现在几点」「今天天气」「当前海拔」，句首可带唤醒词「小6小6 / 小六小六」；未匹配提示「没听懂」。识别使用系统 `SpeechRecognizer`（`zh-CN`，联网时走在线识别，具体取决于车机语音服务），若车机无 `RecognitionService` 会提示「本机没有可用的语音识别服务」，可查日志 tag `voice`。语音指令解析在纯 Java 类 `VoiceRouter.java`，与 Android 解耦便于单测。
 
 **重绘策略**：事件驱动。`DashState` 数据变化（setter / GPS / 罗盘）与 500ms 服务 tick 的派生量变化才 `postInvalidate()`；静止时只对齐下一个整秒重绘（时钟/年龄文本）；仅在车速/航向平滑收敛、日夜配色过渡、长按进度环这几百毫秒内按 30fps 跑，不再常驻 30fps。
 
@@ -169,7 +170,7 @@ adb shell am start -n com.maxwell.cardash/.MainActivity
 cardash/
 ├── AndroidManifest.xml
 ├── build.sh
-├── CarDash-1.0.12.apk          ← 成品（文件名随 versionName）
+├── CarDash-1.0.13.apk          ← 成品（文件名随 versionName）
 ├── preview/
 │   ├── dashboard-preview.html  ← 可交互日/夜预览（支持 press/banner/saver/ovr/offline/wx/code 参数）
 │   └── preview-{night,day,offline,manual,press,saver,wxclear,wxrain}.png
@@ -184,7 +185,8 @@ cardash/
     ├── WeatherTracker.java    今日实况天气（Open-Meteo）
     ├── HomeWatchService.java  无障碍：前台包名
     ├── BootReceiver.java      开机自启
-    ├── MainActivity.java      全屏宿主 + 授权引导
+    ├── MainActivity.java      全屏宿主 + 授权引导 + 语音测试入口（SpeechRecognizer）
+    ├── VoiceRouter.java       语音指令文本解析（纯 Java，可单测）
     ├── DashView.java          纯 Canvas 仪表盘
     └── Logger.java            文件日志
 ```

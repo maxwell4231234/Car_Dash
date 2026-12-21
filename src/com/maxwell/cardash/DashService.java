@@ -434,10 +434,16 @@ public class DashService extends Service {
 
     /** 顶部模式胶囊：自动 → 手动日间 → 手动夜间 → 自动，持久化 */
     public void cycleModeOverride() {
-        st.modeOverride = (st.modeOverride + 1) % 3;
-        if (prefs != null) prefs.edit().putInt("mode_override", st.modeOverride).apply();
+        setModeOverride((st.modeOverride + 1) % 3);
+    }
+
+    /** 直接设置日/夜模式：0=自动 1=手动日间 2=手动夜间（语音控制使用），持久化 */
+    public void setModeOverride(int v) {
+        if (v < 0 || v > 2) v = 0;
+        st.modeOverride = v;
+        if (prefs != null) prefs.edit().putInt("mode_override", v).apply();
         applyMode();
-        Logger.log("mode", "override=" + st.modeOverride + " day=" + st.dayMode);
+        Logger.log("mode", "set override=" + st.modeOverride + " day=" + st.dayMode);
     }
 
     private static String num(double v, int dec) {
@@ -628,6 +634,18 @@ public class DashService extends Service {
         else {
             pendingSpeak = msg;
             // 引擎尚未就绪：先响一声提示音兜底，就绪后再补播；已确认不支持中文则直接响铃
+            if (ttsReady || tts == null) fallbackBeep();
+        }
+    }
+
+    /** 语音控制播报（外部调用）：中文 TTS 未就绪时排队，无引擎时提示音兜底 */
+    public void speakVoice(String msg) {
+        if (msg == null || msg.isEmpty()) return;
+        Logger.log("voice", "speak: " + msg);
+        if (tts != null && ttsReady && ttsZhOk) {
+            speakNow(msg);
+        } else {
+            pendingSpeak = msg;
             if (ttsReady || tts == null) fallbackBeep();
         }
     }

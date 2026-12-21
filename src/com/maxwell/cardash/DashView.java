@@ -33,6 +33,8 @@ public class DashView extends View {
         void onModeChipClick();
         void onExitTap();
         void onBrightness(float b);
+        /** 点击右上角车型图：语音控制测试入口 */
+        void onVoiceTap();
     }
 
     private static final float DW = 1280f, DH = 720f;
@@ -1531,6 +1533,11 @@ public class DashView extends View {
         postInvalidate();
     }
 
+    /** 语音测试用：在底部提示条显示识别/执行状态 */
+    public void showVoiceBanner(String s, long durMs) {
+        showBanner(s, durMs);
+    }
+
     // ======================= 触摸 =======================
 
     @Override public boolean onTouchEvent(MotionEvent e) {
@@ -1585,6 +1592,11 @@ public class DashView extends View {
                     float dy = (e.getY() - ty) / Math.max(scale, 0.0001f);
                     if (dy >= 36f && dy <= 76f && dx >= modeChipL && dx <= modeChipR && listener != null) {
                         listener.onModeChipClick();
+                    } else if (dx >= CAR_RIGHT - CAR_WIDTH - 4f && dx <= CAR_RIGHT
+                            && dy >= CAR_CENTER_Y - 38f && dy <= CAR_CENTER_Y + 38f
+                            && listener != null) {
+                        // 右上角车型图：语音控制测试入口
+                        listener.onVoiceTap();
                     } else if (dy < 104f && listener != null) {
                         listener.onSetupClick();
                     } else if (dx < 110f && dy > 630f && listener != null) {
